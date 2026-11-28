@@ -1,63 +1,118 @@
-import { useEffect, useState } from "react";
+import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
+import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { DriveList } from "./features/scan/DriveList";
+import { ExploreView } from "./features/scan/ExploreView";
 import { type AppInfo, getAppInfo } from "./lib/api";
-
-type State =
-  | { kind: "loading" }
-  | { kind: "ready"; info: AppInfo }
-  | { kind: "error"; message: string };
+import { type View, useScanStore } from "./store/scan";
 
 export function App() {
-  const { t } = useTranslation();
-  const [state, setState] = useState<State>({ kind: "loading" });
+  const [client] = useState(
+    () =>
+      new QueryClient({
+        defaultOptions: { queries: { retry: false, refetchOnWindowFocus: false } },
+      }),
+  );
+  return (
+    <QueryClientProvider client={client}>
+      <Shell />
+    </QueryClientProvider>
+  );
+}
 
-  useEffect(() => {
-    let alive = true;
-    getAppInfo()
-      .then((info) => alive && setState({ kind: "ready", info }))
-      .catch((e: unknown) => alive && setState({ kind: "error", message: String(e) }));
-    return () => {
-      alive = false;
-    };
-  }, []);
+const NAV: { view: View; icon: string }[] = [
+  { view: "home", icon: "🏠" },
+  { view: "explore", icon: "📊" },
+  { view: "categories", icon: "🗂" },
+  { view: "cleanup", icon: "🧹" },
+  { view: "apps", icon: "📦" },
+  { view: "duplicates", icon: "👯" },
+  { view: "devcache", icon: "🛠" },
+  { view: "system", icon: "⚙" },
+  { view: "history", icon: "🕘" },
+  { view: "settings", icon: "🔧" },
+];
+
+function Shell() {
+  const { t } = useTranslation();
+  const info = useQuery({ queryKey: ["appInfo"], queryFn: getAppInfo });
+  const view = useScanStore((s) => s.view);
+  const setView = useScanStore((s) => s.setView);
 
   return (
-    <div className="flex h-full flex-col">
-      <header className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--surface)] px-6 py-3">
-        <div>
+    <div className="flex h-full">
+      {/* 狭い幅ではアイコンのみ（PLAN.md「レスポンシブと見た目」） */}
+      <nav
+        aria-label={t("app.name")}
+        className="flex w-14 shrink-0 flex-col gap-0.5 border-r border-[var(--border)] bg-[var(--surface)] p-2 lg:w-48"
+      >
+        <div className="mb-3 hidden px-2 lg:block">
           <h1 className="text-lg font-semibold">{t("app.name")}</h1>
-          <p className="text-xs text-[var(--muted)]">{t("app.tagline")}</p>
+          <p className="text-[10px] text-[var(--muted)]">{t("app.tagline")}</p>
         </div>
-        {state.kind === "ready" && <ModeBadge mode={state.info.mode} />}
-      </header>
+        {NAV.map((n) => (
+          <button
+            key={n.view}
+            type="button"
+            title={t(`nav.${n.view}`)}
+            aria-current={view === n.view ? "page" : undefined}
+            onClick={() => setView(n.view)}
+            className={`flex items-center gap-2 rounded px-2 py-1.5 text-left text-sm ${
+              view === n.view ? "bg-[var(--selected)] font-semibold" : "hover:bg-[var(--hover)]"
+            }`}
+          >
+            <span aria-hidden="true">{n.icon}</span>
+            <span className="hidden lg:inline">{t(`nav.${n.view}`)}</span>
+          </button>
+        ))}
+      </nav>
 
-      <main className="flex-1 overflow-auto p-6">
-        {state.kind === "loading" && <p className="text-[var(--muted)]">{t("common.loading")}</p>}
-        {state.kind === "error" && (
-          <p role="alert" className="text-[var(--color-risk-system)]">
-            {t("error.loadInfo", { message: state.message })}
-          </p>
-        )}
-        {state.kind === "ready" && (
-          <section className="max-w-2xl space-y-4">
-            {state.info.mode === "limited" && (
-              <p className="rounded-md border border-[var(--border)] bg-[var(--surface)] p-3 text-sm">
-                {t("mode.limitedHint")}
-              </p>
-            )}
-            <p>{t("home.placeholder")}</p>
-            <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1 text-sm text-[var(--muted)]">
-              <dt>{t("home.dataDir")}</dt>
-              <dd className="break-all font-mono">{state.info.dataDir}</dd>
-              <dt>{t("home.logDir")}</dt>
-              <dd className="break-all font-mono">{state.info.logDir}</dd>
-            </dl>
-            <p className="text-xs text-[var(--muted)]">
-              {t("home.version", { version: state.info.version })}
+      <div className="flex min-w-0 flex-1 flex-col">
+        <header className="flex items-center justify-between border-b border-[var(--border)] bg-[var(--surface)] px-6 py-2">
+          <h2 className="font-semibold">{t(`nav.${view}`)}</h2>
+          {info.data && <ModeBadge mode={info.data.mode} />}
+        </header>
+        <main className="min-h-0 flex-1 overflow-auto p-6">
+          {info.error && (
+            <p role="alert" className="mb-3 text-[var(--color-risk-system)]">
+              {t("error.loadInfo", { message: String(info.error) })}
             </p>
-          </section>
-        )}
-      </main>
+          )}
+          {view === "home" && <Home info={info.data} />}
+          {view === "explore" && <ExploreView />}
+          {view !== "home" && view !== "explore" && (
+            <p className="text-[var(--muted)]">{t("common.comingSoon")}</p>
+          )}
+        </main>
+      </div>
+    </div>
+  );
+}
+
+function Home({ info }: { info: AppInfo | undefined }) {
+  const { t } = useTranslation();
+  return (
+    <div className="max-w-6xl space-y-6">
+      {info?.mode === "limited" && (
+        <p className="rounded-md border border-[var(--border)] bg-[var(--surface)] p-3 text-sm">
+          {t("mode.limitedHint")}
+        </p>
+      )}
+      <section>
+        <h3 className="mb-2 text-sm font-semibold">{t("home.drives")}</h3>
+        <DriveList />
+      </section>
+      {info && (
+        <section className="text-xs text-[var(--muted)]">
+          <dl className="grid grid-cols-[max-content_1fr] gap-x-4 gap-y-1">
+            <dt>{t("home.dataDir")}</dt>
+            <dd className="break-all font-mono">{info.dataDir}</dd>
+            <dt>{t("home.logDir")}</dt>
+            <dd className="break-all font-mono">{info.logDir}</dd>
+          </dl>
+          <p className="mt-1">{t("home.version", { version: info.version })}</p>
+        </section>
+      )}
     </div>
   );
 }

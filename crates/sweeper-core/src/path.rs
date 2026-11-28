@@ -198,6 +198,16 @@ impl NormalizedPath {
         true
     }
 
+    /// Win32 API に渡す `\\?\` 形式（長いパス・末尾ドットの名前もそのまま開ける）。
+    /// `C:\a` → `\\?\C:\a`、`\\srv\share\a` → `\\?\UNC\srv\share\a`。
+    pub fn to_verbatim(&self) -> String {
+        if let Some(unc) = self.text.strip_prefix("\\\\") {
+            format!("\\\\?\\UNC\\{unc}")
+        } else {
+            format!("\\\\?\\{}", self.text)
+        }
+    }
+
     /// 比較用キー（大文字化）。
     pub fn key(&self) -> String {
         upcase(&self.text)
@@ -415,6 +425,15 @@ mod tests {
             .join("a ")
             .unwrap();
         assert_eq!(NormalizedPath::new(unc.as_str()).unwrap(), unc);
+    }
+
+    #[test]
+    fn verbatim_form_for_win32() {
+        let v = |s: &str| NormalizedPath::new(s).unwrap().to_verbatim();
+        assert_eq!(v(r"C:\"), r"\\?\C:\");
+        assert_eq!(v(r"c:\a\b"), r"\\?\C:\a\b");
+        assert_eq!(v(r"\\?\C:\Windows."), r"\\?\C:\Windows.");
+        assert_eq!(v(r"\\srv\share\a"), r"\\?\UNC\srv\share\a");
     }
 
     #[test]

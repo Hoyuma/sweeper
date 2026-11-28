@@ -3,7 +3,9 @@ resolver = "3"
 members = [
   "apps/desktop/src-tauri",
   "crates/sweeper-core",
+  "crates/sweeper-index",
   "crates/sweeper-journal",
+  "crates/sweeper-scan",
   "tests/fixtures",
 ]
 
@@ -17,6 +19,9 @@ publish = false
 [workspace.dependencies]
 sweeper-core = { path = "crates/sweeper-core" }
 sweeper-journal = { path = "crates/sweeper-journal" }
+sweeper-index = { path = "crates/sweeper-index" }
+sweeper-scan = { path = "crates/sweeper-scan" }
+sweeper-fixtures = { path = "tests/fixtures" }
 
 thiserror = "2"
 serde = { version = "1", features = ["derive"] }
@@ -26,10 +31,13 @@ tracing-subscriber = { version = "0.3", features = ["env-filter"] }
 tracing-appender = "0.2"
 rusqlite = { version = "0.43", features = ["bundled"] }
 uuid = { version = "1", features = ["v7"] }
+rayon = "1"
 windows = { version = "0.62", features = [
   "Win32_Foundation",
   "Win32_Security",
+  "Win32_Security_Authorization",
   "Win32_System_Com",
+  "Win32_System_SystemInformation",
   "Win32_System_Threading",
   "Win32_UI_Shell",
 ] }

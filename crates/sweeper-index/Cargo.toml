@@ -1,0 +1,19 @@
+[package]
+name = "sweeper-index"
+description = "Sweeper のメモリ上ファイルツリー（アリーナ）と集計・クエリ"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sweeper-core.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+
+[dev-dependencies]
+proptest.workspace = true
+serde_json.workspace = true
+
+[lints]
+workspace = true

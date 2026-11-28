@@ -1,8 +1,11 @@
 import { mockIPC } from "@tauri-apps/api/mocks";
-import { render, screen } from "@testing-library/react";
-import { describe, expect, it } from "vitest";
+import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
+import { beforeEach, describe, expect, it } from "vitest";
 import { App } from "./App";
-import type { AppInfo } from "./lib/api";
+import type { AppInfo, ChildRow, ScanEvent, VolumeInfo } from "./lib/api";
+import { useScanStore } from "./store/scan";
+
+const initial = useScanStore.getState();
 
 const info = (mode: AppInfo["mode"]): AppInfo => ({
   version: "0.1.0",
@@ -11,17 +14,60 @@ const info = (mode: AppInfo["mode"]): AppInfo => ({
   logDir: "C:\\ProgramData\\Sweeper\\logs",
 });
 
+const volume: VolumeInfo = {
+  root: "C:\\",
+  label: "Windows",
+  fileSystem: "NTFS",
+  kind: "fixed",
+  total: 500 * 1024 ** 3,
+  free: 100 * 1024 ** 3,
+  isSystem: true,
+  serial: 1,
+};
+
+const row = (id: number, name: string, alloc: number, isDir = true): ChildRow => ({
+  id,
+  name,
+  isDir,
+  size: alloc,
+  alloc,
+  cloud: 0,
+  files: isDir ? 10 : 1,
+  dirs: 0,
+  modified: Date.UTC(2026, 0, 2),
+  link: false,
+  placeholder: false,
+  unreadable: false,
+  hardlink: false,
+  skipped: false,
+});
+
+beforeEach(() => {
+  useScanStore.setState(initial, true);
+});
+
 describe("App", () => {
-  it("管理者モードを表示する", async () => {
-    mockIPC((cmd) => (cmd === "get_app_info" ? info("elevated") : undefined));
+  it("管理者モードとドライブ一覧を表示する", async () => {
+    mockIPC((cmd) => {
+      if (cmd === "get_app_info") return info("elevated");
+      if (cmd === "get_volumes") return [volume];
+      if (cmd === "load_cached_scans") return [];
+    });
     render(<App />);
     expect(await screen.findByTestId("mode-badge")).toHaveTextContent("管理者として実行中");
     expect(screen.getByText("C:\\ProgramData\\Sweeper")).toBeInTheDocument();
+    const card = await screen.findByTestId("drive-C");
+    expect(card).toHaveTextContent("Windows (C:)");
+    expect(card).toHaveTextContent("400 GB 使用 / 500 GB");
+    expect(within(card).getByRole("meter")).toHaveAttribute("aria-valuenow", "80");
     expect(screen.queryByText(/縮退モード/)).not.toBeInTheDocument();
   });
 
   it("縮退モードでは説明を出す", async () => {
-    mockIPC((cmd) => (cmd === "get_app_info" ? info("limited") : undefined));
+    mockIPC((cmd) => {
+      if (cmd === "get_app_info") return info("limited");
+      if (cmd === "get_volumes") return [];
+    });
     render(<App />);
     expect(await screen.findByTestId("mode-badge")).toHaveTextContent("縮退モード");
     expect(screen.getByText(/管理者として起動してください/)).toBeInTheDocument();
@@ -32,6 +78,97 @@ describe("App", () => {
       throw new Error("boom");
     });
     render(<App />);
-    expect(await screen.findByRole("alert")).toHaveTextContent("boom");
+    const alerts = await screen.findAllByRole("alert");
+    expect(alerts.some((a) => a.textContent?.includes("boom"))).toBe(true);
+  });
+
+  it("スキャンして内訳を掘れる", async () => {
+    let emit: (e: ScanEvent) => void = () => {
+      throw new Error("start_scan がまだ呼ばれていない");
+    };
+    const calls: string[] = [];
+    mockIPC((cmd, args) => {
+      calls.push(cmd);
+      const a = args as Record<string, unknown>;
+      switch (cmd) {
+        case "get_app_info":
+          return info("elevated");
+        case "get_volumes":
+          return [volume];
+        case "start_scan": {
+          const ch = a.onEvent as { onmessage: (e: ScanEvent) => void };
+          emit = (e) => ch.onmessage(e);
+          return 7;
+        }
+        case "get_node":
+          return a.nodeId === 0
+            ? { row: row(0, "", 3000), path: "C:\\", breadcrumbs: [{ id: 0, name: "C:\\" }] }
+            : {
+                row: row(1, "Users", 2000),
+                path: "C:\\Users",
+                breadcrumbs: [
+                  { id: 0, name: "C:\\" },
+                  { id: 1, name: "Users" },
+                ],
+              };
+        case "list_children":
+          return a.nodeId === 0
+            ? { items: [row(1, "Users", 2000), row(2, "pagefile.sys", 1000, false)], total: 2, offset: 0 }
+            : { items: [row(3, "me", 2000)], total: 1, offset: 0 };
+        case "extension_summary":
+          return [{ ext: "sys", files: 1, size: 1000, alloc: 1000 }];
+        case "load_cached_scans":
+          return [];
+        case "open_in_explorer":
+          return null;
+      }
+    });
+    render(<App />);
+    fireEvent.click(await screen.findByRole("button", { name: "スキャン" }));
+
+    // スキャン開始で内訳画面へ移り、ルートの子が並ぶ
+    expect(await screen.findByText("Users")).toBeInTheDocument();
+    expect(screen.getByText("pagefile.sys")).toBeInTheDocument();
+    expect(useScanStore.getState().scans["C:\\"]?.scanId).toBe(7);
+
+    // 進捗と完了イベント
+    emit({ kind: "progress", files: 5, dirs: 1, bytes: 2048, errors: 0, elapsedMs: 100 });
+    await waitFor(() =>
+      expect(useScanStore.getState().scans["C:\\"]?.progress?.files).toBe(5),
+    );
+    emit({
+      kind: "finished",
+      summary: {
+        state: "done",
+        totals: { size: 3000, alloc: 3000, cloud: 0, files: 11, dirs: 1 },
+        errors: 0,
+        elapsedMs: 1200,
+        method: "mft",
+      },
+      unaccounted: 4096,
+    });
+    await waitFor(() => expect(useScanStore.getState().scans["C:\\"]?.running).toBe(false));
+    expect(await screen.findByText(".sys")).toBeInTheDocument();
+
+    // ダブルクリックで掘る → パンくずが伸びる
+    fireEvent.doubleClick(screen.getByText("Users"));
+    expect(await screen.findByText("me")).toBeInTheDocument();
+    expect(screen.getByRole("navigation", { name: "breadcrumb" })).toHaveTextContent("Users");
+
+    // Backspace で戻る
+    fireEvent.keyDown(screen.getByTestId("tree-table"), { key: "Backspace" });
+    expect(await screen.findByText("pagefile.sys")).toBeInTheDocument();
+
+    // エクスプローラーで開く
+    const [reveal] = screen.getAllByRole("button", { name: "エクスプローラーで開く" });
+    if (!reveal) throw new Error("ボタンがある");
+    fireEvent.click(reveal);
+    await waitFor(() => expect(calls).toContain("open_in_explorer"));
+
+    // ホームに戻ると完了の要約と未計上が出る
+    fireEvent.click(screen.getByRole("button", { name: /ホーム/ }));
+    const card = await screen.findByTestId("drive-C");
+    expect(card).toHaveTextContent("11 件");
+    expect(card).toHaveTextContent("未計上");
   });
 });
