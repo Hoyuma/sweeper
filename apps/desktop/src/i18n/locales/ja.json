@@ -178,7 +178,8 @@
     "save": "保存",
     "add": "追加",
     "remove": "外す",
-    "invalidPath": "ドライブから始まるフォルダのパスを入力してください（例：D:\\Work）"
+    "invalidPath": "ドライブから始まるフォルダのパスを入力してください（例：D:\\Work）",
+    "allowManaged": "管理下の PC（会社のドメイン・Intune など）でもシステム操作を使う（社内ルールを確認してから）"
   },
   "cleanup": {
     "empty": "片付けリストは空です。カテゴリや容量の内訳から追加してください。",
@@ -251,7 +252,10 @@
       "failed": "失敗",
       "restored": "復元済み",
       "purged": "完全削除"
-    }
+    },
+    "undo": "元に戻す",
+    "undone": "設定を元に戻しました",
+    "undoConfirm": "この設定の変更を元に戻します。よろしいですか？"
   },
   "apps": {
     "search": "名前・発行元で検索",
@@ -312,5 +316,119 @@
       "failed": "失敗しました（コード {{code}}）",
       "timeout": "時間内に終わりませんでした"
     }
+  },
+  "dev": {
+    "tools": "開発ツールのキャッシュ（公式コマンドで掃除）",
+    "projects": "プロジェクトの再生成物",
+    "run": "実行する",
+    "notInstalled": "未インストール",
+    "timedOut": "（時間切れ）",
+    "runConfirm": "次のコマンドを実行します。ツール自身がキャッシュを消します：\n{{cmd}}",
+    "noProjects": "見つかりませんでした。ホームでドライブをスキャンしてから開いてください。",
+    "projectsHint": "最終更新が 30 日以上前のプロジェクトだけを初期選択しています。仮想環境と Unity の Library は要確認（隔離）です。",
+    "col": {
+      "project": "プロジェクト",
+      "kind": "種類",
+      "lastModified": "最終更新",
+      "size": "消せる容量"
+    },
+    "kind": {
+      "nodeModules": "node_modules",
+      "rustTarget": "Rust target",
+      "dotnetBuild": ".NET bin/obj",
+      "vsCache": "Visual Studio .vs",
+      "pythonVenv": "Python 仮想環境",
+      "unityLibrary": "Unity Library"
+    },
+    "addToCart": "選んだ {{count}} 件を片付けリストへ"
+  },
+  "dupes": {
+    "needScan": "ホームでドライブをスキャンしてから開いてください。",
+    "drive": "ドライブ",
+    "minSize": "最小サイズ",
+    "find": "重複を探す",
+    "progress": "段階 {{stage}}/3：候補 {{candidates}} 件・全体ハッシュ {{hashed}} 件（{{bytes}}）",
+    "summary": "{{groups}} グループ・無駄に使っている容量 {{wasted}}",
+    "strategy": "自動選択",
+    "strategies": {
+      "keepProtected": "保護フォルダ内を残す",
+      "keepOldest": "一番古いものを残す",
+      "deleteDownloads": "ダウンロード内を消す"
+    },
+    "addToCart": "選んだもの（{{bytes}}）を片付けリストへ（隔離）",
+    "group": "{{count}} 件・各 {{size}}・無駄 {{wasted}}",
+    "protected": "保護フォルダ",
+    "downloads": "ダウンロード",
+    "label": "重複ファイル"
+  },
+  "system": {
+    "needAdmin": "システムの操作には管理者として起動する必要があります（状態の表示だけできます）。",
+    "managed": "この PC は会社などの管理下にあるため、システムの操作を無効にしています。社内のルールを確認したうえで、設定から有効にできます。",
+    "intro": "ここの操作はすべて Windows の公式な方法で行います。実行前に復元ポイントを作り（システムの保護が有効な場合）、設定の変更は履歴から元に戻せます。",
+    "confirmTail": "実行しますか？",
+    "undoHint": "履歴から元に戻せます",
+    "cleanup": "Windows 標準のディスククリーンアップ",
+    "cleanupWarn": "選んだ項目を Windows 標準のディスククリーンアップで消します。Windows Update の残りを消すと、一部の更新をアンインストールできなくなります。",
+    "runCleanup": "選んだ項目を整理する",
+    "emptyRecycle": "ごみ箱を空にする",
+    "recycleWarn": "ごみ箱を空にすると元に戻せません。",
+    "componentStore": "コンポーネントストア（WinSxS）",
+    "analyze": "分析する",
+    "analyzing": "分析中…（数分かかります）",
+    "storeInfo": "実際の大きさ {{actual}}（エクスプローラー表示 {{explorer}}）・回収できるパッケージ {{packages}} 個",
+    "componentWarn": "DISM で古い更新部品を整理します（/ResetBase は使わないので、更新のアンインストールは引き続きできます）。数十分かかることがあります。",
+    "componentCleanup": "古い部品を整理する",
+    "hibernate": "休止状態ファイル（hiberfil.sys）",
+    "hibernateNow": "現在：{{state}}（{{size}}）",
+    "hib": {
+      "off": "無効",
+      "reduced": "縮小",
+      "full": "通常"
+    },
+    "hibSet": {
+      "off": "無効にする",
+      "reduced": "縮小する（ノート PC におすすめ）",
+      "full": "通常に戻す"
+    },
+    "hibWarn": {
+      "off": "休止状態を無効にすると、休止と高速スタートアップが使えなくなります。",
+      "reduced": "縮小すると休止はできなくなりますが、高速スタートアップは使えます。",
+      "full": "休止状態ファイルを通常の大きさに戻します。"
+    },
+    "pagefile": "ページファイル（pagefile.sys）",
+    "pagefileInfo": "現在 {{size}}。ページファイルの無効化は提供しません。大きさの変更は Windows の設定（システムの詳細設定）で行ってください（再起動が必要）。",
+    "shadows": "復元ポイント（シャドウコピー）",
+    "shadowCount": "{{count}} 個",
+    "shadowWarn": "最新以外の復元ポイントを削除します。最新の 1 つは必ず残します。消した時点へは戻せなくなります。",
+    "deleteOldShadows": "最新以外を削除する",
+    "reserved": "予約済み記憶域",
+    "reservedUnknown": "状態は「分析する」で調べます。",
+    "reservedOn": "有効",
+    "reservedOff": "無効",
+    "reservedWarnOff": "予約済み記憶域を無効にすると、大型更新のときに空き容量不足で失敗しやすくなります。",
+    "reservedWarnOn": "予約済み記憶域を有効に戻します。",
+    "reservedDisable": "無効にする",
+    "reservedEnable": "有効にする",
+    "searchIndex": "検索インデックス（Windows.edb）",
+    "searchIndexInfo": "{{size}}。再構築は Windows の設定（検索 → インデックスのオプション）から行えます（再構築中は検索結果が欠けます）。",
+    "vhd": "WSL / Docker の仮想ディスク",
+    "noVhd": "見つかりませんでした。",
+    "vhdWarn": "WSL を停止して（wsl --shutdown）仮想ディスクを圧縮します。実行中は中断できません。Docker Desktop は先に終了してください。大事なディストリは事前に wsl --export でバックアップしておくと安心です。",
+    "compact": "圧縮する"
+  },
+  "maintenance": {
+    "title": "更新と診断",
+    "checkUpdate": "更新を確認",
+    "install": "{{version}} に更新して再起動",
+    "installConfirm": "{{version}} をダウンロードして更新し、アプリを再起動します。よろしいですか？",
+    "update": {
+      "disabled": "この版では自動更新が無効です（開発版、または更新用の鍵が設定されていない版）。",
+      "upToDate": "最新の版です。",
+      "available": "新しい版があります。"
+    },
+    "noTelemetry": "Sweeper が外部に送るのは更新の確認だけです。使い方の記録などは送りません。",
+    "exportDiagnostics": "診断ログを書き出す",
+    "diagnosticsNote": "「ダウンロード」に ZIP を作ります。ログにはフォルダのパス（ユーザー名を含むことがあります）が入るので、渡す相手に注意してください。",
+    "exported": "書き出しました：{{path}}"
   }
 }

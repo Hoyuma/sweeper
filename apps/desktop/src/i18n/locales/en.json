@@ -1,0 +1,31 @@
+{
+  "app": {
+    "name": "Sweeper",
+    "tagline": "Safely reclaim disk space"
+  },
+  "nav": {
+    "home": "Home",
+    "explore": "Disk usage",
+    "categories": "Categories",
+    "cleanup": "Cleanup list",
+    "apps": "Apps",
+    "duplicates": "Duplicates",
+    "devcache": "Dev caches",
+    "system": "System",
+    "history": "History & quarantine",
+    "settings": "Settings"
+  },
+  "mode": {
+    "elevated": "Running as administrator",
+    "limited": "Limited mode (not administrator)"
+  },
+  "risk": {
+    "safe": "Safe",
+    "review": "Review",
+    "system": "System"
+  },
+  "common": {
+    "loading": "Loading…",
+    "comingSoon": "This screen is not ready yet."
+  }
+}

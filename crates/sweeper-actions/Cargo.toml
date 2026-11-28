@@ -19,7 +19,11 @@ windows = { workspace = true, features = [
   "Win32_Storage_FileSystem",
   "Win32_System_Diagnostics_ToolHelp",
   "Win32_System_Restore",
+  "Win32_Storage_Vhd",
+  "Win32_System_IO",
+  "Win32_UI_Shell",
 ] }
+winreg = "0.56"
 
 [dev-dependencies]
 tempfile.workspace = true

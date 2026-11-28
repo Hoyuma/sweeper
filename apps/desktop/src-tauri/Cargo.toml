@@ -27,7 +27,10 @@ sweeper-rules.workspace = true
 sweeper-actions.workspace = true
 sweeper-journal.workspace = true
 sweeper-uninstall.workspace = true
-windows = { workspace = true }
+sweeper-devcache.workspace = true
+sweeper-dupes.workspace = true
+windows = { workspace = true, features = ["Win32_NetworkManagement_NetManagement"] }
+winreg = "0.56"
 tauri = { version = "2.12", features = [] }
 tauri-plugin-single-instance = "2"
 serde.workspace = true
@@ -36,6 +39,8 @@ thiserror.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 tracing-appender.workspace = true
+tauri-plugin-updater = "2"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [features]
 # tauri build が自動で有効にする（本番用：フロントエンドを exe に埋め込む）

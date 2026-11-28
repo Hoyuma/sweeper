@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type Settings, getProtections, saveSettings } from "../../lib/api";
+import { MaintenancePanel } from "./MaintenancePanel";
 import { FolderListEditor, ProtectionTester } from "./ProtectionEditor";
 
 export function SettingsView({ settings }: { settings: Settings }) {
@@ -79,6 +80,14 @@ export function SettingsView({ settings }: { settings: Settings }) {
           />
           {t("settings.otherUsers")}
         </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={draft.allowSystemOnManaged}
+            onChange={(e) => setDraft({ ...draft, allowSystemOnManaged: e.target.checked })}
+          />
+          {t("settings.allowManaged")}
+        </label>
       </section>
 
       {save.error && <p role="alert">{t("error.generic", { message: String(save.error) })}</p>}
@@ -90,6 +99,7 @@ export function SettingsView({ settings }: { settings: Settings }) {
       >
         {t("settings.save")}
       </button>
+      <MaintenancePanel />
     </div>
   );
 }

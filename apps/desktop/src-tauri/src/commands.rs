@@ -47,6 +47,7 @@ mod tests {
                 std::env::temp_dir().join("sweeper-test-q"),
             ),
             uninstall: Default::default(),
+            dev: Default::default(),
         };
         let json = serde_json::to_value(app_info(&state)).unwrap();
         // フロントエンドの AppInfo 型（src/lib/api.ts）と一致させる

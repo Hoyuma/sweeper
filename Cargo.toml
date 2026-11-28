@@ -4,6 +4,8 @@ members = [
   "apps/desktop/src-tauri",
   "crates/sweeper-actions",
   "crates/sweeper-core",
+  "crates/sweeper-devcache",
+  "crates/sweeper-dupes",
   "crates/sweeper-guard",
   "crates/sweeper-index",
   "crates/sweeper-journal",
@@ -28,6 +30,8 @@ sweeper-guard = { path = "crates/sweeper-guard" }
 sweeper-rules = { path = "crates/sweeper-rules" }
 sweeper-actions = { path = "crates/sweeper-actions" }
 sweeper-uninstall = { path = "crates/sweeper-uninstall" }
+sweeper-dupes = { path = "crates/sweeper-dupes" }
+sweeper-devcache = { path = "crates/sweeper-devcache" }
 sweeper-scan = { path = "crates/sweeper-scan" }
 sweeper-fixtures = { path = "tests/fixtures" }
 

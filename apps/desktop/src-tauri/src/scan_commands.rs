@@ -58,6 +58,27 @@ impl ScanRegistry {
         id
     }
 
+    /// 登録されているすべてのスキャン。
+    pub fn all(&self) -> Vec<Arc<Scan>> {
+        self.scans
+            .lock()
+            .expect("ロック")
+            .values()
+            .map(|e| e.scan.clone())
+            .collect()
+    }
+
+    /// スキャンしたボリュームのシリアル番号。
+    pub fn volume_serial(&self, id: u32) -> Option<u32> {
+        self.scans
+            .lock()
+            .expect("ロック")
+            .get(&id)?
+            .volume
+            .as_ref()
+            .map(|v| v.serial)
+    }
+
     /// 片付けの結果をインデックスに反映する（再スキャンしない）。
     pub fn apply_cleanup(&self, done: &[(String, sweeper_actions::executor::Action)]) {
         use sweeper_actions::executor::Action;

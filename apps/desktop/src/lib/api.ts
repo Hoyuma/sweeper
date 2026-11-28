@@ -192,6 +192,7 @@ export interface Settings {
   quarantineDays: number;
   includeOtherUsers: boolean;
   quarantineSafeItems: boolean;
+  allowSystemOnManaged: boolean;
 }
 
 export interface Discovered {
@@ -289,7 +290,9 @@ export function denyText(d: DenyReason, t: TFunction): string {
 export type CartEntry =
   | { kind: "rule"; ruleId: string; path: string }
   | { kind: "manual"; scanId: number; nodeId: number }
-  | { kind: "leftover"; path: string };
+  | { kind: "leftover"; path: string }
+  | { kind: "dev"; path: string }
+  | { kind: "duplicate"; hash: string; path: string };
 
 export type PlanAction = "delete" | "deleteContents" | "quarantine";
 
@@ -484,4 +487,156 @@ export function removeBrokenEntry(id: string): Promise<string> {
 
 export function exportAppList(format: "json" | "csv"): Promise<string> {
   return invoke<string>("export_app_list", { format });
+}
+
+// ---- 開発キャッシュと重複（P5） ----
+
+export type DevKind = "nodeModules" | "rustTarget" | "dotnetBuild" | "vsCache" | "pythonVenv" | "unityLibrary";
+
+export interface DevProjectRow {
+  path: string;
+  projectDir: string;
+  projectName: string;
+  kind: DevKind;
+  risk: Risk;
+  lastModified: number | null;
+  alloc: number;
+  explain: string;
+  preselect: boolean;
+}
+
+export interface ToolRow {
+  id: string;
+  name: string;
+  exe: string;
+  args: string[];
+  risk: Risk;
+  explain: string;
+  installed: boolean;
+  cacheBytes: number | null;
+}
+
+export interface ToolOutput {
+  success: boolean;
+  code: number | null;
+  output: string;
+  timedOut: boolean;
+}
+
+export interface DupFile {
+  path: string;
+  modified: number | null;
+  protected: boolean;
+  inDownloads: boolean;
+}
+
+export interface DupGroup {
+  hash: string;
+  size: number;
+  files: DupFile[];
+  wasted: number;
+}
+
+export type DupEvent =
+  | { kind: "progress"; stage: number; candidates: number; hashed: number; hashedBytes: number }
+  | { kind: "done"; groups: DupGroup[] };
+
+export function findDevProjects(): Promise<DevProjectRow[]> {
+  return invoke<DevProjectRow[]>("find_dev_projects");
+}
+
+export function listDevTools(): Promise<ToolRow[]> {
+  return invoke<ToolRow[]>("list_dev_tools");
+}
+
+export function runDevTool(id: string): Promise<ToolOutput> {
+  return invoke<ToolOutput>("run_dev_tool", { id });
+}
+
+export function findDuplicates(scanId: number, minSize: number, onEvent: (e: DupEvent) => void): Promise<void> {
+  const ch = new Channel<DupEvent>();
+  ch.onmessage = onEvent;
+  return invoke("find_duplicates", { scanId, minSize, onEvent: ch });
+}
+
+export function cancelDuplicates(): Promise<void> {
+  return invoke("cancel_duplicates");
+}
+
+// ---- システム（P6） ----
+
+export type HibernateState = "off" | "reduced" | "full";
+
+export interface SystemStatus {
+  elevated: boolean;
+  managed: boolean;
+  systemOpsAllowed: boolean;
+  hibernate: HibernateState;
+  hiberfilBytes: number | null;
+  pagefileBytes: number | null;
+  searchIndexBytes: number | null;
+  shadowCopies: { id: string; volume: string; created: string }[];
+  virtualDisks: { path: string; owner: string; size: number }[];
+  handlers: string[];
+}
+
+export interface SystemAnalysis {
+  enabled: boolean | null;
+  componentStore: {
+    explorerSize: number | null;
+    actualSize: number | null;
+    reclaimablePackages: number | null;
+    cleanupRecommended: boolean | null;
+  } | null;
+}
+
+export type SystemAction =
+  | { kind: "cleanupHandlers"; names: string[] }
+  | { kind: "componentCleanup" }
+  | { kind: "emptyRecycleBin" }
+  | { kind: "setHibernate"; state: HibernateState }
+  | { kind: "setReservedStorage"; enabled: boolean }
+  | { kind: "deleteOldShadows" }
+  | { kind: "compactVhd"; path: string };
+
+export interface ActionResult {
+  restorePoint: PointResult | null;
+  success: boolean;
+  message: string;
+  undoEntry: number | null;
+}
+
+export function systemStatus(): Promise<SystemStatus> {
+  return invoke<SystemStatus>("system_status");
+}
+
+export function analyzeSystem(): Promise<SystemAnalysis> {
+  return invoke<SystemAnalysis>("analyze_system");
+}
+
+export function runSystemAction(action: SystemAction): Promise<ActionResult> {
+  return invoke<ActionResult>("run_system_action", { action });
+}
+
+export function undoSystemChange(entryId: number): Promise<void> {
+  return invoke("undo_system_change", { entryId });
+}
+
+// ---- 配布（P7） ----
+
+export type UpdateStatus =
+  | { kind: "disabled" }
+  | { kind: "upToDate" }
+  | { kind: "available"; version: string; notes: string | null };
+
+export function checkUpdate(): Promise<UpdateStatus> {
+  return invoke<UpdateStatus>("check_update");
+}
+
+export function installUpdate(): Promise<void> {
+  return invoke("install_update");
+}
+
+export function exportDiagnostics(): Promise<string> {
+  return invoke<string>("export_diagnostics");
 }

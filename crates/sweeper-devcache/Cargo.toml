@@ -1,0 +1,19 @@
+[package]
+name = "sweeper-devcache"
+description = "Sweeper の開発キャッシュ（プロジェクトの再生成物の検出と、各ツールの公式な掃除コマンド）"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sweeper-core.workspace = true
+sweeper-index.workspace = true
+serde.workspace = true
+tracing.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true
