@@ -282,12 +282,38 @@ impl Journal {
     }
 
     pub fn entries(&self, op: &OperationId) -> Result<Vec<Entry>> {
-        let mut stmt = self.conn.prepare(
+        self.query_entries("WHERE operation_id = ?1 ORDER BY id", params![op.0])
+    }
+
+    /// 1 件。
+    pub fn entry(&self, id: i64) -> Result<Option<Entry>> {
+        Ok(self
+            .query_entries("WHERE id = ?1", params![id])?
+            .into_iter()
+            .next())
+    }
+
+    /// 方法と結果で絞り込む（例：隔離中＝quarantine かつ done）。古い順。
+    pub fn entries_with(&self, method: Method, result: EntryResult) -> Result<Vec<Entry>> {
+        self.query_entries(
+            "WHERE method = ?1 AND result = ?2 ORDER BY id",
+            params![method.as_str(), result.as_str()],
+        )
+    }
+
+    /// 結果が出ないまま残った記録（電源断などで中断）。起動時の復帰処理に使う。
+    pub fn pending_entries(&self) -> Result<Vec<Entry>> {
+        self.query_entries("WHERE result = 'pending' ORDER BY id", [])
+    }
+
+    fn query_entries(&self, filter: &str, p: impl rusqlite::Params) -> Result<Vec<Entry>> {
+        let sql = format!(
             "SELECT id, operation_id, target, target_kind, method, result, size_bytes, alloc_bytes,
                     file_id, reason, restore_info, recorded_at, updated_at
-             FROM entries WHERE operation_id = ?1 ORDER BY id",
-        )?;
-        let rows = stmt.query_map(params![op.0], |r| {
+             FROM entries {filter}"
+        );
+        let mut stmt = self.conn.prepare(&sql)?;
+        let rows = stmt.query_map(p, |r| {
             Ok(Entry {
                 id: r.get(0)?,
                 operation_id: OperationId(r.get(1)?),
@@ -337,6 +363,35 @@ fn to_u64(v: i64) -> u64 {
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn entry_queries_for_quarantine_and_recovery() {
+        let j = Journal::open_in_memory().unwrap();
+        let op = j.begin_operation(OperationKind::Cleanup).unwrap();
+        let e = |t| NewEntry {
+            target: t,
+            target_kind: TargetKind::File,
+            method: Method::Quarantine,
+            size_bytes: Some(1),
+            alloc_bytes: Some(1),
+            file_id: None,
+        };
+        let a = j.add_entry(&op, &e("a")).unwrap();
+        let b = j.add_entry(&op, &e("b")).unwrap();
+        j.set_entry_result(a, EntryResult::Done, None, Some("{}"))
+            .unwrap();
+        let q = j
+            .entries_with(Method::Quarantine, EntryResult::Done)
+            .unwrap();
+        assert_eq!(q.len(), 1);
+        assert_eq!(q[0].target, "a");
+        assert_eq!(j.pending_entries().unwrap()[0].id, b);
+        assert_eq!(
+            j.entry(a).unwrap().unwrap().restore_info.as_deref(),
+            Some("{}")
+        );
+        assert!(j.entry(999).unwrap().is_none());
+    }
 
     fn entry(target: &str) -> NewEntry<'_> {
         NewEntry {
