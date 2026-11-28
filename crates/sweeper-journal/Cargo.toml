@@ -1,0 +1,19 @@
+[package]
+name = "sweeper-journal"
+description = "Sweeper の操作ジャーナル（SQLite）。全操作と取り消し情報を記録する"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+rusqlite.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+uuid.workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

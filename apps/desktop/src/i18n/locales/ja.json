@@ -1,0 +1,23 @@
+{
+  "app": {
+    "name": "Sweeper",
+    "tagline": "ディスクの空きを安全に取り戻す"
+  },
+  "mode": {
+    "elevated": "管理者として実行中",
+    "limited": "縮退モード（管理者ではありません）",
+    "limitedHint": "ユーザー領域だけを通常の方法で調べます。全体を高速に調べるには管理者として起動してください。"
+  },
+  "home": {
+    "placeholder": "スキャン機能は次のフェーズ（P1）で追加されます。",
+    "version": "バージョン {{version}}",
+    "dataDir": "データの保存先",
+    "logDir": "ログの保存先"
+  },
+  "error": {
+    "loadInfo": "アプリ情報を取得できませんでした：{{message}}"
+  },
+  "common": {
+    "loading": "読み込み中…"
+  }
+}

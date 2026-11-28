@@ -1,0 +1,16 @@
+{
+  "name": "sweeper-monorepo",
+  "private": true,
+  "packageManager": "pnpm@12.23.0",
+  "engines": {
+    "node": ">=24"
+  },
+  "scripts": {
+    "dev": "pnpm --filter @sweeper/desktop dev",
+    "build": "pnpm --filter @sweeper/desktop build",
+    "tauri": "pnpm --filter @sweeper/desktop tauri",
+    "test": "pnpm -r test",
+    "lint": "pnpm -r lint",
+    "typecheck": "pnpm -r typecheck"
+  }
+}
