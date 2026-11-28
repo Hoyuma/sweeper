@@ -30,6 +30,31 @@ pub struct CleanupState {
     plans: Mutex<HashMap<u32, Vec<PlanItem>>>,
     next_plan: Mutex<u32>,
     cancel: Arc<AtomicBool>,
+    /// 片付けを実行中か。同時に二つ走らせない（キャンセルの合図を上書きしないため）
+    running: Arc<AtomicBool>,
+}
+
+/// 実行中の印。Drop で外れるので、スレッドがどう終わっても残らない。
+struct RunningGuard(Arc<AtomicBool>);
+
+impl RunningGuard {
+    /// 実行中でなければ印を付けて返す。実行中なら None。
+    fn try_begin(flag: &Arc<AtomicBool>) -> Option<Self> {
+        flag.compare_exchange(
+            false,
+            true,
+            std::sync::atomic::Ordering::AcqRel,
+            std::sync::atomic::Ordering::Acquire,
+        )
+        .ok()
+        .map(|_| Self(Arc::clone(flag)))
+    }
+}
+
+impl Drop for RunningGuard {
+    fn drop(&mut self) {
+        self.0.store(false, std::sync::atomic::Ordering::Release);
+    }
 }
 
 impl CleanupState {
@@ -50,6 +75,7 @@ impl CleanupState {
             plans: Mutex::new(HashMap::new()),
             next_plan: Mutex::new(0),
             cancel: Arc::new(AtomicBool::new(false)),
+            running: Arc::new(AtomicBool::new(false)),
         })
     }
 
@@ -61,7 +87,21 @@ impl CleanupState {
             plans: Mutex::new(HashMap::new()),
             next_plan: Mutex::new(0),
             cancel: Arc::new(AtomicBool::new(false)),
+            running: Arc::new(AtomicBool::new(false)),
         }
+    }
+}
+
+impl CleanupState {
+    /// 片付けを実行中か。
+    pub fn is_running(&self) -> bool {
+        self.running.load(std::sync::atomic::Ordering::Acquire)
+    }
+
+    /// 実行中の片付けに止まるよう合図する（今の項目を終えたところで止まる）。
+    pub fn request_cancel(&self) {
+        self.cancel
+            .store(true, std::sync::atomic::Ordering::Relaxed);
     }
 }
 
@@ -511,6 +551,12 @@ pub fn execute_plan(
     plan_id: u32,
     on_event: Channel<RunEvent>,
 ) -> Result<(), CommandError> {
+    // 計画を取り出す前に確かめる（弾いたときに計画を失わないように）
+    let running = RunningGuard::try_begin(&state.cleanup.running).ok_or_else(|| {
+        CommandError::InvalidInput(
+            "片付けを実行中です（終わってからもう一度実行してください）".into(),
+        )
+    })?;
     let items = state
         .cleanup
         .plans
@@ -529,6 +575,7 @@ pub fn execute_plan(
     std::thread::Builder::new()
         .name(format!("cleanup-{plan_id}"))
         .spawn(move || {
+            let _running = running;
             let st = app.state::<AppState>();
             let journal = st.cleanup.journal.lock().expect("ロック");
             let mut done_paths: Vec<(String, Action)> = Vec::new();
@@ -574,12 +621,15 @@ pub fn execute_plan(
     Ok(())
 }
 
+/// 片付けを実行中か（画面を開き直したときに、実行中の表示を戻すため）。
+#[tauri::command]
+pub fn cleanup_running(state: State<'_, AppState>) -> bool {
+    state.cleanup.is_running()
+}
+
 #[tauri::command]
 pub fn cancel_cleanup(state: State<'_, AppState>) {
-    state
-        .cleanup
-        .cancel
-        .store(true, std::sync::atomic::Ordering::Relaxed);
+    state.cleanup.request_cancel();
 }
 
 // ---- 履歴・隔離 ----
@@ -733,6 +783,34 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
     use sweeper_guard::{Guard, ProtectionSet};
+
+    #[test]
+    fn running_guard_allows_only_one_run_and_releases_on_drop() {
+        let flag = Arc::new(AtomicBool::new(false));
+        let first = RunningGuard::try_begin(&flag).expect("最初は取れる");
+        assert!(
+            RunningGuard::try_begin(&flag).is_none(),
+            "実行中は二つ目を弾く"
+        );
+        drop(first);
+        assert!(
+            RunningGuard::try_begin(&flag).is_some(),
+            "終われば次を受け付ける"
+        );
+    }
+
+    #[test]
+    fn running_guard_releases_when_thread_panics() {
+        let flag = Arc::new(AtomicBool::new(false));
+        let g = RunningGuard::try_begin(&flag).unwrap();
+        let r = std::thread::spawn(move || {
+            let _g = g;
+            panic!("途中で落ちた");
+        })
+        .join();
+        assert!(r.is_err());
+        assert!(!flag.load(std::sync::atomic::Ordering::Acquire));
+    }
 
     #[test]
     fn cart_entries_accept_camel_case_fields_from_ui() {
