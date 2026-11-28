@@ -95,7 +95,7 @@ fn delete_contents_respects_age_and_keeps_folder() {
     old_file(&cache.join("sub").join("old2.tmp"), 100, 3);
     fs::write(cache.join("new.tmp"), b"fresh").unwrap();
     let g = guard(&[]);
-    let r = delete_contents(&guarded(&g, &cache), Some(filetime_hours_ago(24)));
+    let r = delete_contents(&guarded(&g, &cache), Some(filetime_hours_ago(24)), &g);
     assert_eq!(r.files, 2);
     assert_eq!(r.dirs, 1, "空になったサブフォルダは消える");
     assert!(cache.is_dir(), "フォルダ自体は残す");
@@ -119,7 +119,7 @@ fn junction_inside_cache_is_removed_but_target_is_untouched() {
     mklink_j(&cache.join("link-to-docs"), &docs);
 
     let g = guard(&[&docs]);
-    let r = delete_contents(&guarded(&g, &cache), None);
+    let r = delete_contents(&guarded(&g, &cache), None, &g);
     assert_eq!(r.files, 2, "ファイル 1 件＋リンク 1 件");
     assert!(!cache.join("link-to-docs").exists(), "リンクは消える");
     assert_eq!(hash(&docs.join("契約書.pdf")), before, "リンク先は無傷");
@@ -128,7 +128,7 @@ fn junction_inside_cache_is_removed_but_target_is_untouched() {
     let cache2 = root.join("Cache2");
     fs::create_dir_all(&cache2).unwrap();
     mklink_j(&cache2.join("j"), &docs);
-    let r = delete(&guarded(&g, &cache2));
+    let r = delete(&guarded(&g, &cache2), &g);
     assert!(!cache2.exists());
     assert_eq!(r.dirs, 1);
     assert_eq!(hash(&docs.join("契約書.pdf")), before);
@@ -150,7 +150,7 @@ fn files_in_use_are_skipped_and_the_rest_continues() {
         .open(cache.join("locked.bin"))
         .unwrap();
     let g = guard(&[]);
-    let r = delete_contents(&guarded(&g, &cache), None);
+    let r = delete_contents(&guarded(&g, &cache), None, &g);
     assert_eq!(r.files, 1);
     assert_eq!(r.skipped, 1);
     assert_eq!(r.skipped_examples[0].1, SkipReason::InUse);
@@ -476,4 +476,41 @@ fn reboot_delete_requires_admin() {
         assert!(r.is_err(), "非管理者では予約できない");
     }
     assert!(f.exists(), "今は消えない");
+}
+
+#[test]
+fn git_checkout_inside_cleaned_folder_is_kept() {
+    // レビュー指摘：%TEMP% の中にある Git リポジトリは、%TEMP% の中身の削除でも残す
+    let d = tempfile::tempdir().unwrap();
+    let root = real(d.path());
+    let temp = root.join("Temp");
+    old_file(&temp.join("junk.tmp"), 100, 3);
+    let repo = temp.join("checkout");
+    fs::create_dir_all(repo.join(".git")).unwrap();
+    fs::write(repo.join(".git").join("HEAD"), b"ref: refs/heads/main\n").unwrap();
+    old_file(&repo.join("src").join("main.rs"), 50, 3);
+    let g = guard(&[]);
+    let r = delete_contents(&guarded(&g, &temp), None, &g);
+    assert!(!temp.join("junk.tmp").exists());
+    assert!(
+        repo.join("src").join("main.rs").is_file(),
+        "リポジトリの中身は残る"
+    );
+    assert!(
+        r.skipped_examples
+            .iter()
+            .any(|(_, why)| *why == SkipReason::Protected)
+    );
+}
+
+#[test]
+fn quarantined_directory_records_subtree_allocation() {
+    let d = tempfile::tempdir().unwrap();
+    let root = real(d.path());
+    let dir = root.join("big");
+    old_file(&dir.join("a.bin"), 300_000, 1);
+    let g = guard(&[]);
+    let store = QuarantineStore::new(Location::Fixed(root.join("q")), false);
+    let info = store.quarantine(&guarded(&g, &dir), "op", 1).unwrap();
+    assert!(info.alloc >= 300_000, "{}", info.alloc);
 }

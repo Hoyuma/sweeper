@@ -8,6 +8,8 @@
 use std::path::{Path, PathBuf};
 
 use serde::Serialize;
+use sweeper_core::NormalizedPath;
+use sweeper_guard::Guard;
 use sweeper_scan::dir::{self, Buffer, ListMode};
 
 /// 飛ばした理由。
@@ -22,6 +24,8 @@ pub enum SkipReason {
     TooNew,
     /// すでに無い
     Gone,
+    /// 保護ガードが拒否した（配下の Git リポジトリ・保護フォルダなど）。その配下には入らない
+    Protected,
     /// その他のエラー
     Error,
 }
@@ -119,17 +123,42 @@ const ATTR_DIRECTORY: u32 = 0x10;
 const ATTR_REPARSE_POINT: u32 = 0x400;
 
 /// `dir` の中身を消す（`dir` 自体は残す）。`cutoff`（FILETIME）より新しいファイルは残す。
-pub(crate) fn delete_contents(dir_path: &Path, cutoff: Option<i64>) -> DeleteReport {
+///
+/// `guard` があれば配下の 1 件ずつにも保護を当てる：フォルダはガードを通し（配下の Git リポジトリや
+/// 保護フォルダを見つける）、拒否されたらその配下には入らない。ファイルは字句で判定する。
+/// `guard` が無いのは隔離先の中（完全削除）だけ。
+pub(crate) fn delete_contents(
+    dir_path: &Path,
+    cutoff: Option<i64>,
+    guard: Option<&Guard>,
+) -> DeleteReport {
     let mut report = DeleteReport::default();
     let mut mode = ListMode::IdExtd;
     let mut buf = Buffer::default();
-    delete_contents_inner(dir_path, cutoff, &mut mode, &mut buf, &mut report);
+    delete_contents_inner(dir_path, cutoff, guard, &mut mode, &mut buf, &mut report);
     report
+}
+
+/// 配下の 1 件が保護に当たるか。
+fn denied(guard: Option<&Guard>, p: &Path, is_dir: bool) -> bool {
+    let Some(g) = guard else {
+        return false;
+    };
+    let s = p.to_string_lossy();
+    if is_dir {
+        !g.check(&s).allowed()
+    } else {
+        match NormalizedPath::new(&s) {
+            Ok(n) => g.check_lexical(&n).is_err(),
+            Err(_) => true,
+        }
+    }
 }
 
 fn delete_contents_inner(
     dir_path: &Path,
     cutoff: Option<i64>,
+    guard: Option<&Guard>,
     mode: &mut ListMode,
     buf: &mut Buffer,
     report: &mut DeleteReport,
@@ -146,6 +175,11 @@ fn delete_contents_inner(
         let p = dir_path.join(&e.name);
         let is_link = e.attributes & ATTR_REPARSE_POINT != 0;
         let is_dir = e.attributes & ATTR_DIRECTORY != 0;
+        // リンクはリンクそのものを字句で、フォルダはガードで判定する
+        if denied(guard, &p, is_dir && !is_link) {
+            report.skip(&p, SkipReason::Protected);
+            continue;
+        }
         if is_link {
             // リンクは辿らずリンクそのものだけ消す（リンク先は無傷）
             let r = if is_dir {
@@ -158,7 +192,7 @@ fn delete_contents_inner(
                 Err(err) => report.skip(&p, classify(&err)),
             }
         } else if is_dir {
-            delete_contents_inner(&p, cutoff, mode, buf, report);
+            delete_contents_inner(&p, cutoff, guard, mode, buf, report);
             // 中身が残っていれば消えない（新しいファイル・使用中）。それは失敗ではない
             if remove_dir(&p).is_ok() {
                 report.dirs += 1;
@@ -180,7 +214,12 @@ fn delete_contents_inner(
 }
 
 /// `p` 自体を消す（ディレクトリなら中身ごと。リンクならリンクだけ）。
-pub(crate) fn delete_entry(p: &Path, is_dir: bool, is_link: bool) -> DeleteReport {
+pub(crate) fn delete_entry(
+    p: &Path,
+    is_dir: bool,
+    is_link: bool,
+    guard: Option<&Guard>,
+) -> DeleteReport {
     let mut report = DeleteReport::default();
     if is_link {
         let r = if is_dir {
@@ -206,7 +245,7 @@ pub(crate) fn delete_entry(p: &Path, is_dir: bool, is_link: bool) -> DeleteRepor
         }
         return report;
     }
-    report = delete_contents(p, None);
+    report = delete_contents(p, None, guard);
     match remove_dir(p) {
         Ok(()) => report.dirs += 1,
         Err(e) => report.skip(p, classify(&e)),

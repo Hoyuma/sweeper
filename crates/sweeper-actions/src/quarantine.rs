@@ -173,7 +173,12 @@ impl QuarantineStore {
             attributes: meta.file_attributes(),
             is_dir: g.is_dir(),
             size: g.identity().size,
-            alloc: g.identity().alloc,
+            // フォルダは自身の割当ではなく配下の合計（隔離中の量の表示に使う）
+            alloc: if g.is_dir() && !g.is_link() {
+                sweeper_scan::Scan::new(g.path().clone()).run().totals.alloc
+            } else {
+                g.identity().alloc
+            },
             quarantined_at: now_ms(),
         };
         Ok(info)
@@ -237,7 +242,8 @@ impl QuarantineStore {
         let meta = std::fs::symlink_metadata(q.as_path())
             .map_err(|_| QuarantineError::Missing(info.stored.clone()))?;
         let is_link = meta.file_attributes() & 0x400 != 0;
-        let report = fsops::delete_entry(q.as_path(), meta.is_dir(), is_link);
+        // 隔離先の中（QuarantinePath で確認済み）なのでガードは通さない（隔離先はガードが常に拒否する）
+        let report = fsops::delete_entry(q.as_path(), meta.is_dir(), is_link, None);
         if let Some(slot) = stored.parent() {
             let _ = fsops::remove_dir(slot);
             if let Some(op) = slot.parent() {

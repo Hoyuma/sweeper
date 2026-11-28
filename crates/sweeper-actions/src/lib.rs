@@ -13,7 +13,7 @@ pub mod processes;
 pub mod quarantine;
 
 use serde::Serialize;
-use sweeper_guard::{FileIdentity, GuardedPath};
+use sweeper_guard::{FileIdentity, Guard, GuardedPath};
 
 pub use fsops::{DeleteReport, SkipReason};
 pub use quarantine::{Location, QuarantineError, QuarantineStore, RestoreInfo};
@@ -47,21 +47,22 @@ pub fn verify_identity(expected: &FileIdentity, actual: &FileIdentity) -> Result
     Ok(())
 }
 
-/// それ自体を消す（フォルダなら中身ごと、リンクならリンクだけ）。
-pub fn delete(g: &GuardedPath) -> DeleteReport {
+/// それ自体を消す（フォルダなら中身ごと、リンクならリンクだけ）。配下にも 1 件ずつ `guard` を当てる。
+pub fn delete(g: &GuardedPath, guard: &Guard) -> DeleteReport {
     fsops::delete_entry(
         std::path::Path::new(g.path().as_str()),
         g.is_dir(),
         g.is_link(),
+        Some(guard),
     )
 }
 
 /// フォルダの中身だけを消す。`cutoff`（FILETIME）より新しいファイルは残す。リンクのフォルダには使えない。
-pub fn delete_contents(g: &GuardedPath, cutoff: Option<i64>) -> DeleteReport {
+pub fn delete_contents(g: &GuardedPath, cutoff: Option<i64>, guard: &Guard) -> DeleteReport {
     if !g.is_dir() || g.is_link() {
         return DeleteReport::default();
     }
-    fsops::delete_contents(std::path::Path::new(g.path().as_str()), cutoff)
+    fsops::delete_contents(std::path::Path::new(g.path().as_str()), cutoff, Some(guard))
 }
 
 /// 再起動時に削除する（`MOVEFILE_DELAY_UNTIL_REBOOT`。管理者のみ。キャッシュ系に限って使う）。

@@ -120,11 +120,19 @@ fn purge_where(
             },
         )?;
         match store.purge(info) {
-            Ok(r) => {
+            // 隔離先から本当に消えたときだけ「完全削除済み」にする（使用中などで残ったら隔離中のまま）
+            Ok(r) if !std::path::Path::new(&info.stored).exists() => {
                 n += 1;
                 freed += info.alloc.max(r.freed);
                 journal.set_entry_result(e.id, EntryResult::Purged, None, None)?;
                 journal.set_entry_result(pe, EntryResult::Done, None, None)?;
+            }
+            Ok(r) => {
+                let reason = format!(
+                    "一部を消せなかったため隔離中のまま（{} 件残り）",
+                    r.skipped.max(1)
+                );
+                journal.set_entry_result(pe, EntryResult::Failed, Some(&reason), None)?;
             }
             Err(err) => {
                 journal.set_entry_result(pe, EntryResult::Failed, Some(&err.to_string()), None)?;
@@ -383,13 +391,33 @@ fn top_level_children(path: &str, cutoff: Option<i64>) -> Vec<String> {
     rd.flatten()
         .filter(|e| {
             use std::os::windows::fs::MetadataExt;
-            cutoff.is_none_or(|c| {
-                e.metadata()
-                    .is_ok_and(|m| (m.last_write_time() as i64) <= c)
-            })
+            let Some(c) = cutoff else {
+                return true;
+            };
+            let Ok(m) = std::fs::symlink_metadata(e.path()) else {
+                return false;
+            };
+            if (m.last_write_time() as i64) > c {
+                return false;
+            }
+            // フォルダは配下のファイルが 1 つでも新しければ丸ごとは隔離しない
+            // （既存ファイルの更新では親フォルダの更新日時は変わらないため。レビュー指摘）
+            if m.is_dir() && m.file_attributes() & 0x400 == 0 {
+                return newest_modified(&e.path()).is_none_or(|t| t <= c);
+            }
+            true
         })
         .map(|e| e.path().display().to_string())
         .collect()
+}
+
+/// 配下で最も新しい更新日時（FILETIME）。リンクは辿らない。
+fn newest_modified(dir: &std::path::Path) -> Option<i64> {
+    let p = NormalizedPath::new(&dir.to_string_lossy()).ok()?;
+    let scan = sweeper_scan::Scan::new(p);
+    scan.run();
+    let ix = scan.index().read().ok()?;
+    (1..ix.len() as u32).map(|i| ix.modified(i)).max()
 }
 
 fn cutoff_filetime(hours: u32) -> Option<i64> {
@@ -445,12 +473,19 @@ pub fn execute_plan(
                 &st.cleanup.store,
                 &st.cleanup.cancel,
                 |p| {
-                    if matches!(
-                        p.outcome,
-                        sweeper_actions::executor::Outcome::Done { .. }
-                            | sweeper_actions::executor::Outcome::Quarantined { .. }
-                    ) {
-                        done_paths.push((p.path.clone(), items[p.index].action));
+                    use sweeper_actions::executor::Outcome;
+                    match &p.outcome {
+                        // 一部が残った削除は、ノードを外さず残ったものを測り直す（レビュー指摘）
+                        Outcome::Done { report, .. }
+                            if report.skipped > 0 && items[p.index].action == Action::Delete =>
+                        {
+                            done_paths
+                                .push((p.path.clone(), Action::DeleteContents { cutoff: None }));
+                        }
+                        Outcome::Done { .. } | Outcome::Quarantined { .. } => {
+                            done_paths.push((p.path.clone(), items[p.index].action));
+                        }
+                        _ => {}
                     }
                     let _ = on_event.send(RunEvent::Item(p));
                 },
@@ -684,4 +719,47 @@ mod tests {
         let later = crate::index_store::now_ms() + 8 * 86_400_000;
         assert_eq!(quarantine_rows(&j, 7, later).unwrap()[0].days_left, 0);
     }
+}
+
+#[cfg(test)]
+mod cutoff_tests {
+    use super::*;
+
+    #[test]
+    fn old_folder_with_a_new_file_is_not_quarantined_whole() {
+        let d = tempfile::tempdir().unwrap();
+        let old = std::time::SystemTime::now() - std::time::Duration::from_secs(10 * 86400);
+        let mk_old = |p: &std::path::Path| {
+            std::fs::File::options()
+                .write(true)
+                .open(p)
+                .unwrap()
+                .set_modified(old)
+                .unwrap();
+        };
+        let a = d.path().join("old-dir");
+        std::fs::create_dir(&a).unwrap();
+        std::fs::write(a.join("old.tmp"), b"x").unwrap();
+        mk_old(&a.join("old.tmp"));
+        let b = d.path().join("mixed-dir");
+        std::fs::create_dir(&b).unwrap();
+        std::fs::write(b.join("fresh.tmp"), b"y").unwrap();
+        std::fs::write(d.path().join("old.file"), b"z").unwrap();
+        mk_old(&d.path().join("old.file"));
+        // フォルダ自体の更新日時も古くする
+        for dir in [&a, &b] {
+            let f = std::fs::OpenOptions::new()
+                .write(true)
+                .custom_flags(0x0200_0000)
+                .open(dir)
+                .unwrap();
+            f.set_modified(old).unwrap();
+        }
+        let got = top_level_children(&d.path().to_string_lossy(), cutoff_filetime(24));
+        assert!(got.iter().any(|p| p.ends_with("old-dir")));
+        assert!(got.iter().any(|p| p.ends_with("old.file")));
+        assert!(!got.iter().any(|p| p.ends_with("mixed-dir")), "{got:?}");
+    }
+
+    use std::os::windows::fs::OpenOptionsExt;
 }

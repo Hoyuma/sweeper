@@ -261,8 +261,8 @@ fn run_one(
         }
         Action::Delete | Action::DeleteContents { .. } => {
             let report = match item.action {
-                Action::DeleteContents { cutoff } => delete_contents(&g, cutoff),
-                _ => delete(&g),
+                Action::DeleteContents { cutoff } => delete_contents(&g, cutoff, guard),
+                _ => delete(&g, guard),
             };
             if report.files + report.dirs == 0 && report.skipped > 0 {
                 // 使用中で何も消せなかったキャッシュは、許されていれば再起動時の削除を予約する
