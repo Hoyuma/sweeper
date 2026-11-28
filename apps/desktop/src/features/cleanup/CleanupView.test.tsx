@@ -175,7 +175,7 @@ describe("片付けリスト（画面の移動）", () => {
     fireEvent.click(screen.getByRole("button", { name: "確認する" }));
     fireEvent.click(within(await screen.findByTestId("plan-review")).getByRole("button", { name: "実行する" }));
     await waitFor(() => expect(ch).toBeDefined());
-    const later: CartEntry = { kind: "dev", path: "C:\src\app\node_modules" };
+    const later: CartEntry = { kind: "dev", path: "C:\\src\\app\\node_modules" };
     useCart.getState().add([{ key: "k2", entry: later, label: "node_modules", path: later.path, alloc: 1024 }]);
     // 実行中の表示は変わらない
     expect(screen.getByText("実行中… 0 / 2")).toBeInTheDocument();
