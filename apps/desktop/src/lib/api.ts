@@ -621,3 +621,22 @@ export function runSystemAction(action: SystemAction): Promise<ActionResult> {
 export function undoSystemChange(entryId: number): Promise<void> {
   return invoke("undo_system_change", { entryId });
 }
+
+// ---- 配布（P7） ----
+
+export type UpdateStatus =
+  | { kind: "disabled" }
+  | { kind: "upToDate" }
+  | { kind: "available"; version: string; notes: string | null };
+
+export function checkUpdate(): Promise<UpdateStatus> {
+  return invoke<UpdateStatus>("check_update");
+}
+
+export function installUpdate(): Promise<void> {
+  return invoke("install_update");
+}
+
+export function exportDiagnostics(): Promise<string> {
+  return invoke<string>("export_diagnostics");
+}

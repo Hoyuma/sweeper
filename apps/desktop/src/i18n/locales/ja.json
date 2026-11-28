@@ -415,5 +415,20 @@
     "noVhd": "見つかりませんでした。",
     "vhdWarn": "WSL を停止して（wsl --shutdown）仮想ディスクを圧縮します。実行中は中断できません。Docker Desktop は先に終了してください。大事なディストリは事前に wsl --export でバックアップしておくと安心です。",
     "compact": "圧縮する"
+  },
+  "maintenance": {
+    "title": "更新と診断",
+    "checkUpdate": "更新を確認",
+    "install": "{{version}} に更新して再起動",
+    "installConfirm": "{{version}} をダウンロードして更新し、アプリを再起動します。よろしいですか？",
+    "update": {
+      "disabled": "この版では自動更新が無効です（開発版、または更新用の鍵が設定されていない版）。",
+      "upToDate": "最新の版です。",
+      "available": "新しい版があります。"
+    },
+    "noTelemetry": "Sweeper が外部に送るのは更新の確認だけです。使い方の記録などは送りません。",
+    "exportDiagnostics": "診断ログを書き出す",
+    "diagnosticsNote": "「ダウンロード」に ZIP を作ります。ログにはフォルダのパス（ユーザー名を含むことがあります）が入るので、渡す相手に注意してください。",
+    "exported": "書き出しました：{{path}}"
   }
 }

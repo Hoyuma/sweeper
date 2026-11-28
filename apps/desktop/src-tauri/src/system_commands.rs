@@ -158,84 +158,83 @@ pub fn run_system_action(
     let point = (!matches!(action, SystemAction::EmptyRecycleBin))
         .then(|| restore_point::begin("Sweeper: システムの整理", PointKind::SystemChange));
 
-    let (target, method, outcome): (String, Method, Outcome) =
-        match &action {
-            SystemAction::CleanupHandlers { names } => (
-                format!("cleanmgr: {}", names.join(", ")),
-                Method::Handler,
-                cleanmgr::run_handlers(names).and_then(|o| {
-                    if o.ok() {
-                        Ok(("ディスククリーンアップを実行しました".into(), None))
-                    } else {
-                        Err(o.error_text())
-                    }
-                }),
-            ),
-            SystemAction::ComponentCleanup => {
-                ("DISM /StartComponentCleanup".into(), Method::Command, {
-                    let o = dism::start_component_cleanup();
-                    if o.ok() {
-                        Ok(("コンポーネントストアを整理しました".into(), None))
-                    } else {
-                        Err(o.error_text())
-                    }
-                })
-            }
-            SystemAction::EmptyRecycleBin => (
-                "ごみ箱".into(),
-                Method::Handler,
-                recycle::empty_all().map(|()| ("ごみ箱を空にしました".into(), None)),
-            ),
-            SystemAction::SetHibernate { state: s } => (
-                format!("powercfg hibernate {s:?}"),
-                Method::Setting,
-                power::set_hibernate(*s).map(|prev| {
-                    (
-                        "休止状態の設定を変えました".into(),
-                        Some(Undo::Hibernate { previous: prev }),
-                    )
-                }),
-            ),
-            SystemAction::SetReservedStorage { enabled } => (
-                format!("予約済み記憶域 {}", if *enabled { "有効" } else { "無効" }),
-                Method::Setting,
-                dism::set_reserved_storage(*enabled).map(|prev| {
-                    (
-                        "予約済み記憶域の設定を変えました".into(),
-                        Some(Undo::ReservedStorage {
-                            previous_enabled: prev,
-                        }),
-                    )
-                }),
-            ),
-            SystemAction::DeleteOldShadows => (
-                "古い復元ポイント".into(),
-                Method::Command,
-                shadow::list().and_then(|list| {
-                    let old = shadow::all_but_newest(list);
-                    let n = old.len();
-                    for s in &old {
-                        shadow::delete(&s.id)?;
-                    }
-                    Ok((
-                        format!("古い復元ポイントを {n} 個削除しました（最新は残しました）"),
-                        None,
-                    ))
-                }),
-            ),
-            SystemAction::CompactVhd { path } => {
-                (format!("VHDX 圧縮: {path}"), Method::Command, {
-                    // WSL を止めてから圧縮する（Docker Desktop は上で確認済み）
-                    let _ = system::cmd::run(
-                        &system::cmd::system32("wsl.exe"),
-                        &["--shutdown"],
-                        std::time::Duration::from_secs(120),
-                    );
-                    vhd::compact(std::path::Path::new(path))
-                        .map(|(b, a)| (format!("圧縮しました：{} → {} バイト", b, a), None))
-                })
-            }
-        };
+    let (target, method, outcome): (String, Method, Outcome) = match &action {
+        SystemAction::CleanupHandlers { names } => (
+            format!("cleanmgr: {}", names.join(", ")),
+            Method::Handler,
+            cleanmgr::run_handlers(names).and_then(|o| {
+                if o.ok() {
+                    Ok(("ディスククリーンアップを実行しました".into(), None))
+                } else {
+                    Err(o.error_text())
+                }
+            }),
+        ),
+        SystemAction::ComponentCleanup => {
+            ("DISM /StartComponentCleanup".into(), Method::Command, {
+                let o = dism::start_component_cleanup();
+                if o.ok() {
+                    Ok(("コンポーネントストアを整理しました".into(), None))
+                } else {
+                    Err(o.error_text())
+                }
+            })
+        }
+        SystemAction::EmptyRecycleBin => (
+            "ごみ箱".into(),
+            Method::Handler,
+            recycle::empty_all().map(|()| ("ごみ箱を空にしました".into(), None)),
+        ),
+        SystemAction::SetHibernate { state: s } => (
+            format!("powercfg hibernate {s:?}"),
+            Method::Setting,
+            power::set_hibernate(*s).map(|prev| {
+                (
+                    "休止状態の設定を変えました".into(),
+                    Some(Undo::Hibernate { previous: prev }),
+                )
+            }),
+        ),
+        SystemAction::SetReservedStorage { enabled } => (
+            format!("予約済み記憶域 {}", if *enabled { "有効" } else { "無効" }),
+            Method::Setting,
+            dism::set_reserved_storage(*enabled).map(|prev| {
+                (
+                    "予約済み記憶域の設定を変えました".into(),
+                    Some(Undo::ReservedStorage {
+                        previous_enabled: prev,
+                    }),
+                )
+            }),
+        ),
+        SystemAction::DeleteOldShadows => (
+            "古い復元ポイント".into(),
+            Method::Command,
+            shadow::list().and_then(|list| {
+                let old = shadow::all_but_newest(list);
+                let n = old.len();
+                for s in &old {
+                    shadow::delete(&s.id)?;
+                }
+                Ok((
+                    format!("古い復元ポイントを {n} 個削除しました（最新は残しました）"),
+                    None,
+                ))
+            }),
+        ),
+        SystemAction::CompactVhd { path } => {
+            (format!("VHDX 圧縮: {path}"), Method::Command, {
+                // WSL を止めてから圧縮する（Docker Desktop は上で確認済み）
+                let _ = system::cmd::run(
+                    &system::cmd::system32("wsl.exe"),
+                    &["--shutdown"],
+                    std::time::Duration::from_secs(120),
+                );
+                vhd::compact(std::path::Path::new(path))
+                    .map(|(b, a)| (format!("圧縮しました：{} → {} バイト", b, a), None))
+            })
+        }
+    };
     if let Some(PointResult::Created { sequence }) = point {
         restore_point::end(sequence);
     }

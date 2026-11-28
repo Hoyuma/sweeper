@@ -8,6 +8,7 @@ mod error;
 mod index_store;
 mod logging;
 mod managed;
+mod release_commands;
 mod scan_commands;
 mod settings;
 mod system_commands;
@@ -62,6 +63,8 @@ pub fn run() {
                 let _ = w.set_focus();
             }
         }))
+        // 更新の確認は command から行う（公開鍵が無いビルドでは無効）
+        .plugin(tauri_plugin_updater::Builder::new().build())
         .manage(AppState {
             mode,
             data_dir,
@@ -122,6 +125,9 @@ pub fn run() {
             system_commands::analyze_system,
             system_commands::run_system_action,
             system_commands::undo_system_change,
+            release_commands::check_update,
+            release_commands::install_update,
+            release_commands::export_diagnostics,
         ])
         .run(tauri::generate_context!())
         .expect("Tauri アプリの実行に失敗しました");

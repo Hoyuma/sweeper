@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { type Settings, getProtections, saveSettings } from "../../lib/api";
+import { MaintenancePanel } from "./MaintenancePanel";
 import { FolderListEditor, ProtectionTester } from "./ProtectionEditor";
 
 export function SettingsView({ settings }: { settings: Settings }) {
@@ -98,6 +99,7 @@ export function SettingsView({ settings }: { settings: Settings }) {
       >
         {t("settings.save")}
       </button>
+      <MaintenancePanel />
     </div>
   );
 }

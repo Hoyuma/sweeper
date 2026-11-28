@@ -39,6 +39,8 @@ thiserror.workspace = true
 tracing.workspace = true
 tracing-subscriber.workspace = true
 tracing-appender.workspace = true
+tauri-plugin-updater = "2"
+zip = { version = "2", default-features = false, features = ["deflate"] }
 
 [features]
 # tauri build が自動で有効にする（本番用：フロントエンドを exe に埋め込む）

@@ -1,0 +1,83 @@
+name: Release
+
+# v で始まるタグを push すると、NSIS インストーラ（と、更新用の鍵があれば署名付きの更新ファイル）を作り、
+# 下書きの GitHub Release に置く。公開（下書きの解除）は人間が中身を確かめてから行う（docs/RELEASE.md）。
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    name: build installer (windows x64)
+    runs-on: windows-latest
+    timeout-minutes: 60
+    env:
+      # 更新用の公開鍵（リポジトリ変数）。アプリに埋め込まれ、署名を確かめるのに使う
+      SWEEPER_UPDATER_PUBKEY: ${{ vars.SWEEPER_UPDATER_PUBKEY }}
+      TAURI_SIGNING_PRIVATE_KEY: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY }}
+      TAURI_SIGNING_PRIVATE_KEY_PASSWORD: ${{ secrets.TAURI_SIGNING_PRIVATE_KEY_PASSWORD }}
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Rust toolchain
+        run: rustup show active-toolchain
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: pnpm/action-setup@v6
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile
+
+      - name: Tests before release
+        run: |
+          pnpm build
+          cargo test --workspace
+          pnpm test
+
+      # 更新用の鍵が設定されているときだけ、署名付きの更新ファイルを作る設定を足す
+      - name: Updater config (only when keys exist)
+        shell: pwsh
+        run: |
+          if ($env:TAURI_SIGNING_PRIVATE_KEY -and $env:SWEEPER_UPDATER_PUBKEY) {
+            $cfg = @{ bundle = @{ createUpdaterArtifacts = $true }; plugins = @{ updater = @{ pubkey = $env:SWEEPER_UPDATER_PUBKEY } } }
+            $cfg | ConvertTo-Json -Depth 5 | Set-Content -Encoding utf8 apps/desktop/src-tauri/release-override.json
+            "UPDATER=1" >> $env:GITHUB_ENV
+          } else {
+            '{}' | Set-Content -Encoding utf8 apps/desktop/src-tauri/release-override.json
+            Write-Host "更新用の鍵が無いので、自動更新なしのインストーラを作る"
+          }
+
+      # コード署名の差し込み口（PLAN.md「コード署名」）。証明書を用意したらここで署名する
+      # - name: Code signing
+      #   run: echo "未署名で配布中"
+
+      - name: Build and upload to a draft release
+        uses: tauri-apps/tauri-action@v0
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          projectPath: apps/desktop
+          tauriScript: pnpm tauri
+          args: --config src-tauri/release-override.json
+          tagName: ${{ github.ref_name }}
+          releaseName: Sweeper ${{ github.ref_name }}
+          releaseBody: 変更点は docs/adr と PR を参照。未署名のため、初回は SmartScreen の「詳細情報」→「実行」が必要です。
+          releaseDraft: true
+          prerelease: false
+          includeUpdaterJson: true
+
+      - name: Verify release manifest
+        shell: pwsh
+        run: |
+          $t = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("target/release/sweeper.exe"))
+          if (-not $t.Contains('level="requireAdministrator"')) { throw "release exe に requireAdministrator が埋め込まれていない" }
