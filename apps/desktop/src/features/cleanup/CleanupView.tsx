@@ -1,27 +1,11 @@
-import { useQueryClient } from "@tanstack/react-query";
-import { useState } from "react";
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useTranslation } from "react-i18next";
-import {
-  type ItemProgress,
-  type Outcome,
-  type PlanView,
-  type RunSummary,
-  buildPlan,
-  cancelCleanup,
-  executePlan,
-} from "../../lib/api";
+import { type Outcome, type PlanView, type RunSummary, cancelCleanup, cleanupRunning } from "../../lib/api";
 import { formatBytes, formatCount } from "../../lib/format";
 import { useCart } from "../../store/cart";
+import { useCleanupRun } from "../../store/cleanupRun";
 
-type Phase =
-  | { kind: "list" }
-  | { kind: "planning" }
-  | { kind: "review"; plan: PlanView }
-  | { kind: "running"; plan: PlanView; done: ItemProgress[] }
-  | { kind: "finished"; plan: PlanView; done: ItemProgress[]; summary: RunSummary }
-  | { kind: "error"; message: string };
-
-/** 片付けリスト：確認（実行計画）→ 実行 → 結果。 */
+/** 片付けリスト：確認（実行計画）→ 実行 → 結果。状態は store/cleanupRun にあり、画面を移っても残る。 */
 export function CleanupView() {
   const { t } = useTranslation();
   const qc = useQueryClient();
@@ -29,48 +13,32 @@ export function CleanupView() {
   const items = Object.values(cartMap);
   const remove = useCart((s) => s.remove);
   const clear = useCart((s) => s.clear);
-  const [phase, setPhase] = useState<Phase>({ kind: "list" });
+  const phase = useCleanupRun((s) => s.phase);
+  const back = useCleanupRun((s) => s.back);
   const total = items.reduce((s, i) => s + i.alloc, 0);
+  // 画面の再読み込みなどで状態を失っても、裏で実行中なら新しく始めさせない
+  const bgRunning = useQuery({
+    queryKey: ["cleanupRunning"],
+    queryFn: cleanupRunning,
+    enabled: phase.kind === "list" || phase.kind === "review",
+    refetchInterval: (q) => (q.state.data ? 1000 : false),
+  });
+  const busyElsewhere = bgRunning.data === true;
 
-  const plan = async () => {
-    setPhase({ kind: "planning" });
-    try {
-      const p = await buildPlan(items.map((i) => i.entry));
-      setPhase({ kind: "review", plan: p });
-    } catch (e) {
-      setPhase({ kind: "error", message: String(e) });
-    }
-  };
-
-  const run = async (p: PlanView) => {
-    const done: ItemProgress[] = [];
-    setPhase({ kind: "running", plan: p, done: [] });
-    try {
-      await executePlan(p.id, (e) => {
-        if (e.kind === "item") {
-          done.push(e);
-          setPhase({ kind: "running", plan: p, done: [...done] });
-        } else if (e.kind === "finished") {
-          setPhase({ kind: "finished", plan: p, done: [...done], summary: e.summary });
-          clear();
-          // 数字を更新する（再スキャンはしない。インデックスは Rust 側で更新済み）
-          for (const k of ["detection", "children", "node", "ext", "quarantine", "operations"]) {
-            void qc.invalidateQueries({ queryKey: [k] });
-          }
-        } else {
-          setPhase({ kind: "error", message: e.message });
-        }
-      });
-    } catch (e) {
-      setPhase({ kind: "error", message: String(e) });
-    }
-  };
+  const plan = () => void useCleanupRun.getState().plan(items.map((i) => i.entry));
+  const run = (p: PlanView) =>
+    void useCleanupRun.getState().run(p, () => {
+      // 数字を更新する（再スキャンはしない。インデックスは Rust 側で更新済み）
+      for (const k of ["detection", "children", "node", "ext", "quarantine", "operations"]) {
+        void qc.invalidateQueries({ queryKey: [k] });
+      }
+    });
 
   if (phase.kind === "error") {
     return (
       <div className="space-y-3">
         <p role="alert">{t("error.generic", { message: phase.message })}</p>
-        <button type="button" className="btn" onClick={() => setPhase({ kind: "list" })}>
+        <button type="button" className="btn" onClick={back}>
           {t("cleanup.back")}
         </button>
       </div>
@@ -120,14 +88,14 @@ export function CleanupView() {
         )}
         <p className="text-xs text-[var(--muted)]">{t("cleanup.revalidateNote")}</p>
         <div className="flex gap-2">
-          <button type="button" className="btn" onClick={() => setPhase({ kind: "list" })}>
+          <button type="button" className="btn" onClick={back}>
             {t("cleanup.back")}
           </button>
           <button
             type="button"
             className="btn btn-primary"
-            disabled={p.items.length === 0}
-            onClick={() => void run(p)}
+            disabled={p.items.length === 0 || busyElsewhere}
+            onClick={() => run(p)}
           >
             {t("cleanup.execute")}
           </button>
@@ -161,7 +129,7 @@ export function CleanupView() {
           ))}
         </ul>
         {phase.kind === "finished" && (
-          <button type="button" className="btn" onClick={() => setPhase({ kind: "list" })}>
+          <button type="button" className="btn" onClick={back}>
             {t("cleanup.back")}
           </button>
         )}
@@ -171,6 +139,14 @@ export function CleanupView() {
 
   return (
     <div className="max-w-4xl space-y-4">
+      {busyElsewhere && (
+        <div role="status" className="flex items-center gap-3 rounded border border-[var(--border)] p-2 text-sm">
+          <span>{t("cleanup.runningElsewhere")}</span>
+          <button type="button" className="btn" onClick={() => void cancelCleanup()}>
+            {t("drive.cancel")}
+          </button>
+        </div>
+      )}
       {items.length === 0 ? (
         <p className="text-[var(--muted)]">{t("cleanup.empty")}</p>
       ) : (
@@ -197,8 +173,8 @@ export function CleanupView() {
             <button
               type="button"
               className="btn btn-primary"
-              disabled={phase.kind === "planning"}
-              onClick={() => void plan()}
+              disabled={phase.kind === "planning" || busyElsewhere}
+              onClick={plan}
             >
               {t("cleanup.review")}
             </button>
