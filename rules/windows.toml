@@ -1,0 +1,51 @@
+# Windows Update・以前の Windows・コンポーネントストア（すべて公式手段のみ）
+
+[[rule]]
+id = "win.update-cleanup"
+category = "windows-update"
+name = "Windows Update の残り"
+risk = "system"
+paths = ["%WINDIR%\\SoftwareDistribution\\Download"]
+scope = "machine"
+method = "handler:Update Cleanup"
+explain = "適用済みの更新プログラムのファイル。Windows 標準の方法で消す。消すと一部の更新をアンインストールできなくなる"
+
+[[rule]]
+id = "win.delivery-optimization"
+category = "windows-update"
+name = "配信最適化のキャッシュ"
+risk = "system"
+paths = ["%WINDIR%\\ServiceProfiles\\NetworkService\\AppData\\Local\\Microsoft\\Windows\\DeliveryOptimization\\Cache"]
+scope = "machine"
+method = "handler:Delivery Optimization Files"
+explain = "ほかの PC と更新を分け合うための一時保存。消しても更新は通常どおり Microsoft から届く"
+
+[[rule]]
+id = "win.component-store"
+category = "component-store"
+name = "コンポーネントストア（WinSxS）の古い部品"
+risk = "system"
+paths = ["%WINDIR%\\WinSxS"]
+scope = "machine"
+method = "handler:dism-component-cleanup"
+explain = "置き換え済みの古い更新部品。DISM の StartComponentCleanup で整理する。/ResetBase は使わないので、更新のアンインストールは引き続きできる"
+
+[[rule]]
+id = "win.previous-installations"
+category = "previous-windows"
+name = "以前の Windows（Windows.old）"
+risk = "system"
+paths = ["%SYSTEMDRIVE%\\Windows.old"]
+scope = "machine"
+method = "handler:Previous Installations"
+explain = "大型アップデート前の Windows。消すと元のバージョンの Windows に戻せなくなる。通常は更新から 10 日で Windows が自動で消す"
+
+[[rule]]
+id = "win.setup-temp"
+category = "previous-windows"
+name = "Windows の更新用一時ファイル（$Windows.~BT / ~WS）"
+risk = "system"
+paths = ["%SYSTEMDRIVE%\\$Windows.~BT", "%SYSTEMDRIVE%\\$Windows.~WS"]
+scope = "machine"
+method = "handler:Temporary Setup Files"
+explain = "大型アップデートの準備に使った一時ファイル。アップデート完了後は不要。Windows 標準の方法で消す"

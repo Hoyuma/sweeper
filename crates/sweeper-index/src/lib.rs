@@ -230,6 +230,11 @@ impl Index {
         self.nodes[id as usize].flags
     }
 
+    /// 更新日時（FILETIME）。
+    pub fn modified(&self, id: NodeId) -> i64 {
+        self.nodes[id as usize].modified
+    }
+
     /// 親（ルートは `None`）。
     pub fn parent(&self, id: NodeId) -> Option<NodeId> {
         let p = self.nodes[id as usize].parent;

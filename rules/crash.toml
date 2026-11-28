@@ -1,0 +1,59 @@
+# クラッシュダンプ・エラーレポート
+
+[[rule]]
+id = "crash.user-dumps"
+category = "crash-dumps"
+name = "アプリのクラッシュダンプ"
+risk = "safe"
+paths = ["%LOCALAPPDATA%\\CrashDumps"]
+method = "delete-contents"
+regenerable = true
+explain = "アプリが異常終了したときの記録。不具合の調査に使うだけで、消してもアプリの動作には影響しない"
+
+[[rule]]
+id = "crash.wer-user"
+category = "crash-dumps"
+name = "Windows エラー報告（ユーザー）"
+risk = "safe"
+paths = [
+  "%LOCALAPPDATA%\\Microsoft\\Windows\\WER\\ReportArchive",
+  "%LOCALAPPDATA%\\Microsoft\\Windows\\WER\\ReportQueue",
+]
+method = "delete-contents"
+regenerable = true
+explain = "送信済み・送信待ちのエラーレポート。消しても動作には影響しない（Microsoft への未送信分は送られなくなる）"
+
+[[rule]]
+id = "crash.wer-machine"
+category = "crash-dumps"
+name = "Windows エラー報告（システム）"
+risk = "safe"
+paths = [
+  "%PROGRAMDATA%\\Microsoft\\Windows\\WER\\ReportArchive",
+  "%PROGRAMDATA%\\Microsoft\\Windows\\WER\\ReportQueue",
+]
+scope = "machine"
+method = "handler:Windows Error Reporting Files"
+regenerable = true
+explain = "システム全体のエラーレポート。Windows 標準のディスククリーンアップと同じ方法で消す。動作には影響しない"
+
+[[rule]]
+id = "crash.minidump"
+category = "crash-dumps"
+name = "システムのミニダンプ"
+risk = "safe"
+paths = ["%WINDIR%\\Minidump"]
+scope = "machine"
+method = "handler:System error minidump files"
+regenerable = true
+explain = "ブルースクリーン時の小さな記録。原因調査が終わっていれば不要。Windows 標準の方法で消す"
+
+[[rule]]
+id = "crash.memory-dmp"
+category = "crash-dumps"
+name = "システムのメモリダンプ（MEMORY.DMP）"
+risk = "review"
+paths = ["%WINDIR%\\MEMORY.DMP", "%WINDIR%\\LiveKernelReports"]
+scope = "machine"
+method = "handler:System error memory dump files"
+explain = "ブルースクリーンや重大な不具合の詳細な記録で、数 GB になることがある。サポートに調査を頼んでいる最中なら残しておく"

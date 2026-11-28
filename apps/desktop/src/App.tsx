@@ -1,9 +1,13 @@
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { CategoryCards } from "./features/categories/CategoryCards";
+import { CategoryView } from "./features/categories/CategoryView";
 import { DriveList } from "./features/scan/DriveList";
 import { ExploreView } from "./features/scan/ExploreView";
-import { type AppInfo, getAppInfo } from "./lib/api";
+import { SettingsView } from "./features/settings/SettingsView";
+import { SetupWizard } from "./features/settings/SetupWizard";
+import { type AppInfo, getAppInfo, getSettings } from "./lib/api";
 import { type View, useScanStore } from "./store/scan";
 
 export function App() {
@@ -33,9 +37,12 @@ const NAV: { view: View; icon: string }[] = [
   { view: "settings", icon: "🔧" },
 ];
 
+const IMPLEMENTED: View[] = ["home", "explore", "categories", "settings"];
+
 function Shell() {
   const { t } = useTranslation();
   const info = useQuery({ queryKey: ["appInfo"], queryFn: getAppInfo });
+  const settings = useQuery({ queryKey: ["settings"], queryFn: getSettings });
   const view = useScanStore((s) => s.view);
   const setView = useScanStore((s) => s.setView);
 
@@ -80,11 +87,14 @@ function Shell() {
           )}
           {view === "home" && <Home info={info.data} />}
           {view === "explore" && <ExploreView />}
-          {view !== "home" && view !== "explore" && (
+          {view === "categories" && <CategoryView />}
+          {view === "settings" && settings.data && <SettingsView settings={settings.data} />}
+          {!IMPLEMENTED.includes(view) && (
             <p className="text-[var(--muted)]">{t("common.comingSoon")}</p>
           )}
         </main>
       </div>
+      {settings.data && !settings.data.wizardDone && <SetupWizard settings={settings.data} />}
     </div>
   );
 }
@@ -101,6 +111,10 @@ function Home({ info }: { info: AppInfo | undefined }) {
       <section>
         <h3 className="mb-2 text-sm font-semibold">{t("home.drives")}</h3>
         <DriveList />
+      </section>
+      <section>
+        <h3 className="mb-2 text-sm font-semibold">{t("home.categories")}</h3>
+        <CategoryCards />
       </section>
       {info && (
         <section className="text-xs text-[var(--muted)]">

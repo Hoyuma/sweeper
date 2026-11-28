@@ -1,0 +1,63 @@
+# GPU・シェーダーのキャッシュ
+# Steam の shadercache は Program Files 配下（絶対保護）なので含めない
+
+[[rule]]
+id = "gpu.nvidia"
+category = "gpu-cache"
+group = "NVIDIA"
+name = "NVIDIA のシェーダーキャッシュ"
+risk = "safe"
+paths = [
+  "%LOCALAPPDATA%\\NVIDIA\\DXCache",
+  "%LOCALAPPDATA%\\NVIDIA\\GLCache",
+  "%LOCALAPPDATA%\\NVIDIA Corporation\\NV_Cache",
+]
+scope = "all-users"
+method = "delete-contents"
+regenerable = true
+reboot_ok = true
+explain = "ゲームや 3D アプリが初回に作り直す。直後の起動で一時的にカクつくことがある"
+
+[[rule]]
+id = "gpu.amd"
+category = "gpu-cache"
+group = "AMD"
+name = "AMD のシェーダーキャッシュ"
+risk = "safe"
+paths = [
+  "%LOCALAPPDATA%\\AMD\\DxCache",
+  "%LOCALAPPDATA%\\AMD\\DxcCache",
+  "%LOCALAPPDATA%\\AMD\\GLCache",
+  "%LOCALAPPDATA%\\AMD\\VkCache",
+]
+scope = "all-users"
+method = "delete-contents"
+regenerable = true
+reboot_ok = true
+explain = "ゲームや 3D アプリが初回に作り直す。直後の起動で一時的にカクつくことがある"
+
+[[rule]]
+id = "gpu.intel"
+category = "gpu-cache"
+group = "Intel"
+name = "Intel のシェーダーキャッシュ"
+risk = "safe"
+paths = ["%LOCALAPPDATA%\\Intel\\ShaderCache"]
+scope = "all-users"
+method = "delete-contents"
+regenerable = true
+reboot_ok = true
+explain = "ゲームや 3D アプリが初回に作り直す。直後の起動で一時的にカクつくことがある"
+
+[[rule]]
+id = "gpu.d3d"
+category = "gpu-cache"
+group = "DirectX"
+name = "DirectX シェーダーキャッシュ"
+risk = "safe"
+paths = ["%LOCALAPPDATA%\\D3DSCache"]
+scope = "all-users"
+method = "delete-contents"
+regenerable = true
+reboot_ok = true
+explain = "Windows が必要に応じて作り直す。直後のゲーム起動が少し遅くなることがある"

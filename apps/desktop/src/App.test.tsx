@@ -2,7 +2,7 @@ import { mockIPC } from "@tauri-apps/api/mocks";
 import { fireEvent, render, screen, waitFor, within } from "@testing-library/react";
 import { beforeEach, describe, expect, it } from "vitest";
 import { App } from "./App";
-import type { AppInfo, ChildRow, ScanEvent, VolumeInfo } from "./lib/api";
+import type { AppInfo, ChildRow, Detection, ScanEvent, Settings, VolumeInfo } from "./lib/api";
 import { useScanStore } from "./store/scan";
 
 const initial = useScanStore.getState();
@@ -42,6 +42,76 @@ const row = (id: number, name: string, alloc: number, isDir = true): ChildRow =>
   skipped: false,
 });
 
+const settings: Settings = {
+  wizardDone: true,
+  workFolders: [],
+  unprotected: [],
+  quarantineDays: 7,
+  includeOtherUsers: false,
+  quarantineSafeItems: false,
+};
+
+const detection: Detection = {
+  id: 1,
+  categories: [
+    { id: "browser-cache", risk: "safe", reclaimable: 3 * 1024 ** 3, items: 2, rules: 1 },
+    { id: "windows-update", risk: "system", reclaimable: 1024 ** 3, items: 1, rules: 1 },
+  ],
+  rules: [
+    {
+      id: "browser.chrome.cache",
+      category: "browser-cache",
+      name: "Google Chrome のキャッシュ",
+      group: "Google Chrome",
+      risk: "safe",
+      explain: "次回起動時に自動で作り直される",
+      requiresClosed: ["chrome.exe"],
+      method: "deleteContents",
+      handler: null,
+      rebootOk: false,
+    },
+  ],
+  items: [
+    {
+      ruleId: "browser.chrome.cache",
+      path: "C:\\Users\\a\\AppData\\Local\\Google\\Chrome\\User Data\\Default\\Cache",
+      isDir: true,
+      size: 3 * 1024 ** 3,
+      alloc: 3 * 1024 ** 3,
+      files: 100,
+      viaHandler: false,
+      denied: null,
+      needsIndividualCheck: false,
+      selectedByDefault: true,
+      sizeUnknown: false,
+    },
+    {
+      ruleId: "browser.chrome.cache",
+      path: "D:\\Work\\Chrome\\Cache",
+      isDir: true,
+      size: 10,
+      alloc: 10,
+      files: 1,
+      viaHandler: false,
+      denied: { type: "protected", kind: "userFolder", matched: "D:\\Work" },
+      needsIndividualCheck: false,
+      selectedByDefault: false,
+      sizeUnknown: false,
+    },
+  ],
+  warnings: [],
+};
+
+/** どのテストでも共通の command */
+function base(cmd: string): unknown {
+  if (cmd === "get_settings") return settings;
+  if (cmd === "detect_categories") return detection;
+  if (cmd === "get_protections")
+    return [{ path: "C:\\Users\\a\\Documents", kind: "knownFolder", source: "既知フォルダ:Documents" }];
+  if (cmd === "load_cached_scans") return [];
+  return undefined;
+}
+
 beforeEach(() => {
   useScanStore.setState(initial, true);
 });
@@ -49,6 +119,7 @@ beforeEach(() => {
 describe("App", () => {
   it("管理者モードとドライブ一覧を表示する", async () => {
     mockIPC((cmd) => {
+      if (base(cmd) !== undefined) return base(cmd);
       if (cmd === "get_app_info") return info("elevated");
       if (cmd === "get_volumes") return [volume];
       if (cmd === "load_cached_scans") return [];
@@ -65,6 +136,7 @@ describe("App", () => {
 
   it("縮退モードでは説明を出す", async () => {
     mockIPC((cmd) => {
+      if (base(cmd) !== undefined) return base(cmd);
       if (cmd === "get_app_info") return info("limited");
       if (cmd === "get_volumes") return [];
     });
@@ -89,6 +161,7 @@ describe("App", () => {
     const calls: string[] = [];
     mockIPC((cmd, args) => {
       calls.push(cmd);
+      if (base(cmd) !== undefined) return base(cmd);
       const a = args as Record<string, unknown>;
       switch (cmd) {
         case "get_app_info":
@@ -170,5 +243,52 @@ describe("App", () => {
     const card = await screen.findByTestId("drive-C");
     expect(card).toHaveTextContent("11 件");
     expect(card).toHaveTextContent("未計上");
+  });
+
+  it("カテゴリカードから詳細を開ける（説明・終了が必要なアプリ・保護理由）", async () => {
+    mockIPC((cmd) => {
+      if (base(cmd) !== undefined) return base(cmd);
+      if (cmd === "get_app_info") return info("elevated");
+      if (cmd === "get_volumes") return [];
+    });
+    render(<App />);
+    expect(await screen.findByTestId("reclaimable-total")).toHaveTextContent("4.0 GB");
+    const card = screen.getByTestId("category-browser-cache");
+    expect(card).toHaveTextContent("ブラウザのキャッシュ");
+    expect(within(card).getByTestId("risk-safe")).toHaveTextContent("安全");
+    fireEvent.click(card);
+    const rule = await screen.findByTestId("rule-browser.chrome.cache");
+    expect(rule).toHaveTextContent("次回起動時に自動で作り直される");
+    expect(rule).toHaveTextContent("chrome.exe");
+    const items = within(rule).getAllByTestId("item");
+    expect(items[0]).toHaveTextContent("既定で選択");
+    expect(items[1]).toHaveTextContent("保護：業務フォルダ");
+  });
+
+  it("初回はウィザードを出し、業務フォルダを登録して完了できる", async () => {
+    let saved: Settings | null = null;
+    mockIPC((cmd, args) => {
+      if (cmd === "get_settings") return saved ?? { ...settings, wizardDone: false };
+      if (cmd === "save_settings") {
+        saved = (args as { settings: Settings }).settings;
+        return saved;
+      }
+      if (base(cmd) !== undefined) return base(cmd);
+      if (cmd === "get_app_info") return info("elevated");
+      if (cmd === "get_volumes") return [];
+    });
+    render(<App />);
+    const dialog = await screen.findByRole("dialog");
+    expect(await within(dialog).findByTestId("wizard-detected")).toHaveTextContent("Documents");
+    fireEvent.click(within(dialog).getByRole("button", { name: "次へ" }));
+    const input = within(dialog).getByRole("textbox");
+    fireEvent.change(input, { target: { value: "relative" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "追加" }));
+    expect(within(dialog).getByRole("alert")).toBeInTheDocument();
+    fireEvent.change(input, { target: { value: "D:\\Work" } });
+    fireEvent.click(within(dialog).getByRole("button", { name: "追加" }));
+    fireEvent.click(within(dialog).getByRole("button", { name: "完了" }));
+    await waitFor(() => expect(screen.queryByRole("dialog")).not.toBeInTheDocument());
+    expect(saved).toMatchObject({ wizardDone: true, workFolders: ["D:\\Work"] });
   });
 });
