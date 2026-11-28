@@ -110,7 +110,8 @@ pub fn from_values(
     let location =
         get("InstallLocation").map(|s| s.trim_matches('"').trim_end_matches('\\').to_owned());
     // 壊れた項目：MSI 以外で、アンインストーラの実行ファイルが無い
-    let broken = !is_msi
+    // MSI と判定したもの（WindowsInstaller=1 が無くても msiexec を呼ぶもの）は実行ファイルの有無で判断しない
+    let broken = kind != InstallerKind::Msi
         && match uninstall.as_deref().and_then(crate::command::program_path) {
             Some(exe) => !exists(Path::new(&exe)),
             None => quiet.is_none(),
@@ -191,7 +192,14 @@ pub fn list_win32() -> Vec<AppEntry> {
                             continue;
                         }
                     }
-                    _ => Value::Str(raw.to_string().trim_matches('"').to_owned()),
+                    winreg::enums::RegType::REG_SZ | winreg::enums::RegType::REG_EXPAND_SZ => {
+                        // 文字列はそのまま読む（コマンドラインの引用符は command 側で解釈する）
+                        match <String as winreg::types::FromRegValue>::from_reg_value(&raw) {
+                            Ok(s) => Value::Str(s),
+                            Err(_) => continue,
+                        }
+                    }
+                    _ => continue,
                 };
                 values.insert(name, v);
             }
@@ -338,6 +346,37 @@ mod tests {
         // アンインストーラが無い
         let d = from_values(Source::Hkcu, "Baz", &other, |_| false).unwrap();
         assert!(d.broken);
+    }
+
+    #[test]
+    fn msi_by_command_without_flag_is_not_broken() {
+        // レビュー指摘：WindowsInstaller=1 が無くても msiexec を呼ぶものは壊れた項目にしない
+        let v = vals(&[
+            ("DisplayName", s("Tool")),
+            (
+                "UninstallString",
+                s("MsiExec.exe /X{23170F69-40C1-2702-2408-000001000000}"),
+            ),
+        ]);
+        let a = from_values(Source::Hklm64, "Tool", &v, |_| false).unwrap();
+        assert_eq!(a.kind, InstallerKind::Msi);
+        assert!(!a.broken);
+    }
+
+    #[test]
+    fn quoted_uninstall_string_keeps_its_quotes() {
+        // レビュー指摘：引用符を剥がすと実行ファイルと引数の区切りが壊れる
+        let v = vals(&[
+            ("DisplayName", s("Bar")),
+            (
+                "UninstallString",
+                s("\"C:\\Program Files\\Bar\\Uninstall.exe\" /S"),
+            ),
+        ]);
+        let a = from_values(Source::Hkcu, "Bar", &v, |_| true).unwrap();
+        let c = crate::command::build(&a).unwrap();
+        assert_eq!(c.program, "C:\\Program Files\\Bar\\Uninstall.exe");
+        assert_eq!(c.args, "/S");
     }
 
     #[test]

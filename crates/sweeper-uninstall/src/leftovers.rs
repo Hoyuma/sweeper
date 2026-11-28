@@ -143,10 +143,25 @@ fn name_match(dir: &str, app: &str) -> Option<Confidence> {
 /// - `roots`：探す場所（%APPDATA%、%LOCALAPPDATA%、%PROGRAMDATA%、Program Files など）
 pub fn detect(installed: &[AppEntry], removed: &[AppEntry], roots: &[PathBuf]) -> Vec<Leftover> {
     let mut out: Vec<Leftover> = Vec::new();
+    // 今入っているアプリの場所と重なる（同じ・中にある・含む）なら、残骸ではない
+    let overlaps_installed = |loc: &str| {
+        let l = loc.trim_end_matches('\\').to_lowercase();
+        installed
+            .iter()
+            .filter_map(|a| a.install_location.as_deref())
+            .any(|i| {
+                let i = i.trim_end_matches('\\').to_lowercase();
+                !i.is_empty()
+                    && (i == l
+                        || i.starts_with(&format!("{l}\\"))
+                        || l.starts_with(&format!("{i}\\")))
+            })
+    };
     // 1) アンインストールしたアプリの InstallLocation が残っている
     for app in removed {
         if let Some(loc) = &app.install_location
             && Path::new(loc).is_dir()
+            && !overlaps_installed(loc)
         {
             out.push(Leftover {
                 path: loc.clone(),
@@ -362,5 +377,19 @@ mod tests {
         assert!(find("Microsoft").is_none(), "共有フォルダは出さない");
         // 高い順に並ぶ
         assert!(got.windows(2).all(|w| w[0].confidence >= w[1].confidence));
+    }
+
+    #[test]
+    fn shared_install_location_of_a_surviving_app_is_not_a_leftover() {
+        // レビュー指摘：同じ場所（または配下）に残っているアプリがあれば残骸にしない
+        let d = tempfile::tempdir().unwrap();
+        let suite = d.path().join("Suite");
+        fs::create_dir_all(suite.join("Viewer")).unwrap();
+        let removed = vec![app("Suite Editor", "Contoso", Some(&suite))];
+        let installed = vec![app("Suite Viewer", "Contoso", Some(&suite.join("Viewer")))];
+        let got = detect(&installed, &removed, &[]);
+        assert!(got.is_empty(), "{got:?}");
+        let installed_same = vec![app("Suite Core", "Contoso", Some(&suite))];
+        assert!(detect(&installed_same, &removed, &[]).is_empty());
     }
 }
