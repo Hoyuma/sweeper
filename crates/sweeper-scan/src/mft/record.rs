@@ -215,7 +215,11 @@ fn unflagged_sparse_alloc(a: &[u8], lowest_vcn: u64, alloc: u64) -> Option<u64> 
     let runs = parse_runs(a.get(runs_off..)?)?;
     let total: u64 = runs.iter().map(|r| r.1).sum();
     let holes: u64 = runs.iter().filter(|r| r.0.is_none()).map(|r| r.1).sum();
-    if holes == 0 || total == 0 || highest_vcn.checked_add(1)? != total || alloc % total != 0 {
+    if holes == 0
+        || total == 0
+        || highest_vcn.checked_add(1)? != total
+        || !alloc.is_multiple_of(total)
+    {
         return None;
     }
     let cluster = alloc / total;
