@@ -283,3 +283,127 @@ export function denyText(d: DenyReason, t: TFunction): string {
       return t("deny.invalid");
   }
 }
+
+// ---- 片付けの実行（P3） ----
+
+export type CartEntry =
+  | { kind: "rule"; ruleId: string; path: string }
+  | { kind: "manual"; scanId: number; nodeId: number };
+
+export type PlanAction = "delete" | "deleteContents" | "quarantine";
+
+export interface PlanRow {
+  path: string;
+  action: PlanAction;
+  alloc: number;
+  source: string;
+  requiresClosed: string[];
+}
+
+export interface PlanView {
+  id: number;
+  items: PlanRow[];
+  rejected: { path: string; reason: string }[];
+  deleteBytes: number;
+  quarantineBytes: number;
+  runningApps: string[];
+}
+
+export type Skip =
+  | { type: "denied"; reason: string }
+  | { type: "changed"; what: "replaced" | "modified" | "kindChanged" }
+  | { type: "appRunning"; apps: string[] }
+  | { type: "nothingRemoved" }
+  | { type: "cancelled" };
+
+export type Outcome =
+  | { kind: "done"; freed: number; report: { files: number; dirs: number; skipped: number } }
+  | { kind: "quarantined"; bytes: number }
+  | { kind: "scheduled" }
+  | { kind: "skipped"; reason: Skip }
+  | { kind: "failed"; message: string };
+
+export interface ItemProgress {
+  index: number;
+  total: number;
+  path: string;
+  outcome: Outcome;
+}
+
+export interface RunSummary {
+  operationId: string;
+  done: number;
+  quarantined: number;
+  scheduled: number;
+  skipped: number;
+  failed: number;
+  freed: number;
+  quarantinedBytes: number;
+}
+
+export type RunEvent =
+  | ({ kind: "item" } & ItemProgress)
+  | { kind: "finished"; summary: RunSummary }
+  | { kind: "failed"; message: string };
+
+export interface Operation {
+  id: string;
+  kind: "cleanup" | "uninstall" | "system" | "restore" | "purge";
+  status: "running" | "completed" | "partial" | "failed" | "cancelled";
+  startedAt: number;
+  finishedAt: number | null;
+  summary: string | null;
+}
+
+export interface JournalEntry {
+  id: number;
+  target: string;
+  targetKind: string;
+  method: string;
+  result: "pending" | "done" | "skipped" | "failed" | "restored" | "purged";
+  allocBytes: number | null;
+  reason: string | null;
+}
+
+export interface QuarantineRow {
+  entryId: number;
+  original: string;
+  isDir: boolean;
+  alloc: number;
+  quarantinedAt: number;
+  daysLeft: number;
+}
+
+export function buildPlan(entries: CartEntry[]): Promise<PlanView> {
+  return invoke<PlanView>("build_plan", { entries });
+}
+
+export function executePlan(planId: number, onEvent: (e: RunEvent) => void): Promise<void> {
+  const ch = new Channel<RunEvent>();
+  ch.onmessage = onEvent;
+  return invoke("execute_plan", { planId, onEvent: ch });
+}
+
+export function cancelCleanup(): Promise<void> {
+  return invoke("cancel_cleanup");
+}
+
+export function listOperations(limit: number): Promise<Operation[]> {
+  return invoke<Operation[]>("list_operations", { limit });
+}
+
+export function operationEntries(operationId: string): Promise<JournalEntry[]> {
+  return invoke<JournalEntry[]>("operation_entries", { operationId });
+}
+
+export function listQuarantine(): Promise<QuarantineRow[]> {
+  return invoke<QuarantineRow[]>("list_quarantine");
+}
+
+export function restoreQuarantined(entryId: number): Promise<void> {
+  return invoke("restore_quarantined", { entryId });
+}
+
+export function purgeQuarantined(entryId: number | null): Promise<number> {
+  return invoke<number>("purge_quarantined", { entryId });
+}

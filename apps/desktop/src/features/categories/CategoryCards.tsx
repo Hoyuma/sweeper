@@ -1,6 +1,8 @@
 import { useTranslation } from "react-i18next";
 import { formatBytes } from "../../lib/format";
+import { useCart } from "../../store/cart";
 import { useScanStore } from "../../store/scan";
+import { selectable, toCartItem } from "./CategoryView";
 import { RiskBadge } from "./RiskBadge";
 import { useDetection } from "./useDetection";
 
@@ -9,11 +11,23 @@ export function CategoryCards() {
   const { t } = useTranslation();
   const { data, isPending, error, refetch, isFetching } = useDetection();
   const openCategory = useScanStore((s) => s.openCategory);
+  const setView = useScanStore((s) => s.setView);
+  const addToCart = useCart((s) => s.add);
 
   if (isPending) return <p className="text-[var(--muted)]">{t("categories.detecting")}</p>;
   if (error) return <p role="alert">{t("error.generic", { message: String(error) })}</p>;
 
   const total = data.categories.reduce((s, c) => s + c.reclaimable, 0);
+  // 「安全なものだけ掃除」：既定で選択される項目（リスクが安全・保護外・個別確認不要）だけを片付けリストへ
+  const safeOnly = () => {
+    const items = data.rules.flatMap((r) =>
+      data.items
+        .filter((i) => i.ruleId === r.id && i.selectedByDefault && selectable(i))
+        .map((i) => toCartItem(r, i)),
+    );
+    addToCart(items);
+    setView("cleanup");
+  };
   return (
     <div className="space-y-3">
       <div className="flex items-center justify-between">
@@ -23,9 +37,14 @@ export function CategoryCards() {
             {formatBytes(total)}
           </strong>
         </p>
-        <button type="button" className="btn" onClick={() => void refetch()} disabled={isFetching}>
-          {isFetching ? t("categories.detecting") : t("categories.redetect")}
-        </button>
+        <span className="flex gap-2">
+          <button type="button" className="btn" onClick={() => void refetch()} disabled={isFetching}>
+            {isFetching ? t("categories.detecting") : t("categories.redetect")}
+          </button>
+          <button type="button" className="btn btn-primary" onClick={safeOnly}>
+            {t("categories.safeOnly")}
+          </button>
+        </span>
       </div>
       {data.categories.length === 0 ? (
         <p className="text-sm text-[var(--muted)]">{t("categories.none")}</p>

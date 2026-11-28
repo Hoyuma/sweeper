@@ -11,6 +11,7 @@ import {
   searchNodes,
 } from "../../lib/api";
 import { formatBytes, formatCount } from "../../lib/format";
+import { cartKey, useCart } from "../../store/cart";
 import { useScanStore } from "../../store/scan";
 import { TreeTable } from "./TreeTable";
 import { Treemap } from "./Treemap";
@@ -89,6 +90,13 @@ export function ExploreView() {
     }
   };
   const reveal = (row: ChildRow) => void openInExplorer(scanId, row.id);
+  // 手で選んだものは必ず隔離（元に戻せる）。最終判断は計画作成時に Rust 側のガードが行う
+  const addToCart = (row: ChildRow) => {
+    const entry = { kind: "manual" as const, scanId, nodeId: row.id };
+    useCart.getState().add([
+      { key: cartKey(entry), entry, label: t("explore.manual"), path: row.name, alloc: row.alloc },
+    ]);
+  };
 
   const searching = query.trim().length > 0;
   const childRows = children.data?.pages.flatMap((p) => p.items) ?? [];
@@ -149,6 +157,7 @@ export function ExploreView() {
           onOpen={open}
           onUp={up}
           onReveal={reveal}
+          onAddToCart={addToCart}
           footer={
             !searching && total > rows.length ? (
               <button

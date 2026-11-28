@@ -18,6 +18,8 @@ export interface TreeTableProps {
   onOpen: (row: ChildRow) => void;
   onUp: () => void;
   onReveal: (row: ChildRow) => void;
+  /** 片付けリストに追加（無ければボタンを出さない） */
+  onAddToCart?: (row: ChildRow) => void;
   footer?: React.ReactNode;
 }
 
@@ -142,6 +144,18 @@ export function TreeTable(props: TreeTableProps) {
                     >
                       {t("explore.openInExplorer")}
                     </button>
+                    {props.onAddToCart && (
+                      <button
+                        type="button"
+                        className="hidden shrink-0 rounded px-1 text-xs text-[var(--muted)] hover:underline group-hover:inline"
+                        onClick={(e) => {
+                          e.stopPropagation();
+                          props.onAddToCart?.(row);
+                        }}
+                      >
+                        {t("explore.addToCart")}
+                      </button>
+                    )}
                   </div>
                   <div role="gridcell" className="w-36 px-1 text-right tabular-nums">
                     {formatBytes(row.alloc)}

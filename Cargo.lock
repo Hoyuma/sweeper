@@ -3806,9 +3806,11 @@ version = "0.1.0"
 dependencies = [
  "serde",
  "serde_json",
+ "sweeper-actions",
  "sweeper-core",
  "sweeper-guard",
  "sweeper-index",
+ "sweeper-journal",
  "sweeper-rules",
  "sweeper-scan",
  "tauri",

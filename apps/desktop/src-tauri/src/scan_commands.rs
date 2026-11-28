@@ -58,6 +58,41 @@ impl ScanRegistry {
         id
     }
 
+    /// 片付けの結果をインデックスに反映する（再スキャンしない）。
+    pub fn apply_cleanup(&self, done: &[(String, sweeper_actions::executor::Action)]) {
+        use sweeper_actions::executor::Action;
+        let scans: Vec<Arc<Scan>> = self
+            .scans
+            .lock()
+            .expect("ロック")
+            .values()
+            .map(|e| e.scan.clone())
+            .collect();
+        for (path, action) in done {
+            let Ok(p) = NormalizedPath::new(path) else {
+                continue;
+            };
+            for scan in &scans {
+                let mut ix = scan.index().write().expect("ロック");
+                let Some(id) = ix.find_path(&p) else {
+                    continue;
+                };
+                match action {
+                    Action::Delete | Action::Quarantine => {
+                        ix.remove(id);
+                    }
+                    Action::DeleteContents { .. } => {
+                        // 残ったもの（新しい・使用中）だけを測り直して差し替える
+                        let fresh = Scan::new(p.clone());
+                        fresh.run();
+                        let fresh_ix = fresh.index().read().expect("ロック");
+                        ix.replace_contents(id, &fresh_ix);
+                    }
+                }
+            }
+        }
+    }
+
     /// 指定ルートのスキャン番号（あれば）。
     fn find_root(&self, root: &NormalizedPath) -> Option<u32> {
         let map = self.scans.lock().expect("ロック");

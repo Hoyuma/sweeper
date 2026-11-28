@@ -1,6 +1,7 @@
 //! Tauri シェル。画面からの要求を受けて各クレートを呼ぶだけで、判断ロジックは持たない。
 
 mod category_commands;
+mod cleanup_commands;
 mod commands;
 mod error;
 mod index_store;
@@ -22,6 +23,7 @@ pub struct AppState {
     pub scans: scan_commands::ScanRegistry,
     pub settings: RwLock<settings::Settings>,
     pub guards: category_commands::GuardState,
+    pub cleanup: cleanup_commands::CleanupState,
 }
 
 pub fn run() {
@@ -33,6 +35,13 @@ pub fn run() {
     let _log_guard = logging::init(&log_dir);
     tracing::info!(?mode, data_dir = %data_dir.display(), "Sweeper を起動");
     let user_settings = settings::load(&data_dir);
+    let cleanup = cleanup_commands::CleanupState::open(&data_dir, mode).unwrap_or_else(|e| {
+        // データ置き場に書けない場合は一時フォルダに逃がす（履歴・隔離の記録は失わないようファイルに残す）
+        tracing::error!(error = %e, "ジャーナルを開けないので一時フォルダを使う");
+        cleanup_commands::CleanupState::open(&std::env::temp_dir().join("Sweeper"), mode)
+            .expect("一時フォルダにもジャーナルを作れない")
+    });
+    let quarantine_days = user_settings.quarantine_days;
     let guards = category_commands::GuardState::new(sweeper_guard::GuardSettings {
         work_folders: user_settings.work_folders.clone(),
         unprotected: user_settings.unprotected.clone(),
@@ -54,6 +63,16 @@ pub fn run() {
             scans: Default::default(),
             settings: RwLock::new(user_settings),
             guards,
+            cleanup,
+        })
+        .setup(move |app| {
+            // 中断した操作の復帰と期限切れの隔離の削除は、画面を待たせないよう裏で行う
+            let handle = app.handle().clone();
+            std::thread::spawn(move || {
+                let st = handle.state::<AppState>();
+                cleanup_commands::startup_maintenance(&st.cleanup, quarantine_days);
+            });
+            Ok(())
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_app_info,
@@ -72,6 +91,14 @@ pub fn run() {
             category_commands::get_protections,
             category_commands::check_protection,
             category_commands::detect_categories,
+            cleanup_commands::build_plan,
+            cleanup_commands::execute_plan,
+            cleanup_commands::cancel_cleanup,
+            cleanup_commands::list_operations,
+            cleanup_commands::operation_entries,
+            cleanup_commands::list_quarantine,
+            cleanup_commands::restore_quarantined,
+            cleanup_commands::purge_quarantined,
         ])
         .run(tauri::generate_context!())
         .expect("Tauri アプリの実行に失敗しました");

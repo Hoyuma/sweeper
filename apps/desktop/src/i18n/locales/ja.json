@@ -78,7 +78,9 @@
       "unreadable": "読めない",
       "hardlink": "ハードリンク（別の場所で計上済み）",
       "skipped": "未取得のクラウドフォルダ"
-    }
+    },
+    "addToCart": "片付けリストへ（隔離）",
+    "manual": "手動で選択（隔離）"
   },
   "error": {
     "loadInfo": "アプリ情報を取得できませんでした：{{message}}",
@@ -122,7 +124,10 @@
     "viaHandler": "Windows 標準の方法で消す",
     "individual": "大事な拡張子：1 件ずつ確認",
     "selectable": "既定で選択",
-    "optIn": "選ぶと対象"
+    "optIn": "選ぶと対象",
+    "select": "{{path}} を片付けリストに入れる",
+    "addDefaults": "既定の選択を片付けリストに入れる",
+    "safeOnly": "安全なものだけ掃除"
   },
   "method": {
     "deleteContents": "中身を削除",
@@ -174,5 +179,78 @@
     "add": "追加",
     "remove": "外す",
     "invalidPath": "ドライブから始まるフォルダのパスを入力してください（例：D:\\Work）"
+  },
+  "cleanup": {
+    "empty": "片付けリストは空です。カテゴリや容量の内訳から追加してください。",
+    "summary": "{{count}} 件・{{bytes}}",
+    "clear": "すべて外す",
+    "review": "確認する",
+    "back": "戻る",
+    "reviewTitle": "実行計画の確認",
+    "deleteNow": "すぐに削除",
+    "quarantine": "隔離（元に戻せる）",
+    "count": "件数",
+    "closeApps": "次のアプリが起動中です。終了してから実行してください（起動中のアプリの項目は飛ばします）：{{apps}}",
+    "rejected": "対象外（保護されているなど）",
+    "revalidateNote": "実行の直前に 1 件ずつ保護と内容をもう一度確かめ、スキャン後に変わったものは飛ばします。",
+    "execute": "実行する",
+    "running": "実行中… {{done}} / {{total}}",
+    "finished": "完了しました",
+    "freed": "空いた容量 {{bytes}}",
+    "quarantinedBytes": "隔離 {{bytes}}（期限後に空きます）",
+    "counts": "処理 {{done}} 件・飛ばした {{skipped}} 件・失敗 {{failed}} 件",
+    "action": {
+      "delete": "削除",
+      "deleteContents": "中身を削除",
+      "quarantine": "隔離"
+    },
+    "outcome": {
+      "done": "{{bytes}} 削除",
+      "partial": "（{{count}} 件は使用中などで残した）",
+      "quarantined": "隔離した",
+      "scheduled": "再起動時に削除"
+    },
+    "skip": {
+      "denied": "保護されているため飛ばした",
+      "changed": "スキャン後に変わったため飛ばした",
+      "appRunning": "アプリが起動中のため飛ばした",
+      "nothingRemoved": "使用中などで何も消せなかった",
+      "cancelled": "中止した"
+    }
+  },
+  "history": {
+    "quarantine": "隔離中",
+    "operations": "操作の履歴",
+    "quarantineTotal": "隔離中 {{bytes}}（{{count}} 件）",
+    "purgeAll": "今すぐ完全削除",
+    "purgeAllConfirm": "隔離中のものをすべて完全に削除します。元に戻せなくなります。よろしいですか？",
+    "purgeOne": "完全削除",
+    "purgeOneConfirm": "この項目を完全に削除します。元に戻せなくなります。よろしいですか？",
+    "restore": "元に戻す",
+    "restored": "元に戻しました",
+    "purged": "完全に削除しました（{{bytes}}）",
+    "daysLeft": "あと {{count}} 日",
+    "kind": {
+      "cleanup": "片付け",
+      "uninstall": "アンインストール",
+      "system": "システム",
+      "restore": "復元",
+      "purge": "完全削除"
+    },
+    "status": {
+      "running": "実行中",
+      "completed": "完了",
+      "partial": "一部完了",
+      "failed": "失敗",
+      "cancelled": "中止"
+    },
+    "result": {
+      "pending": "未完了",
+      "done": "完了",
+      "skipped": "飛ばした",
+      "failed": "失敗",
+      "restored": "復元済み",
+      "purged": "完全削除"
+    }
   }
 }
