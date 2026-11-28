@@ -1,6 +1,14 @@
+import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import { type DupEvent, type DupGroup, cancelDuplicates, findDuplicates } from "../../lib/api";
+import {
+  type DupEvent,
+  type DupGroup,
+  cancelDuplicates,
+  findDuplicates,
+  getSettings,
+  saveSettings,
+} from "../../lib/api";
 import { formatBytes, formatCount } from "../../lib/format";
 import { cartKey, useCart } from "../../store/cart";
 import { useScanStore } from "../../store/scan";
@@ -39,6 +47,47 @@ export function autoSelect(g: DupGroup, s: Strategy): boolean[] {
   return sel;
 }
 
+/** ファイルの入っているフォルダ（ドライブ直下なら null。ドライブ直下は許可できない）。 */
+export function parentFolder(path: string): string | null {
+  const i = path.lastIndexOf("\\");
+  if (i <= 2) return null;
+  return path.slice(0, i);
+}
+
+/** `path` が `folder` と同じか、その配下か（大小文字無視・要素単位）。 */
+export function isUnder(path: string, folder: string): boolean {
+  const p = path.toLowerCase();
+  const f = folder.toLowerCase().replace(/\\+$/, "");
+  return p === f || p.startsWith(`${f}\\`);
+}
+
+/**
+ * フォルダを「重複の削除を許可」したあとのグループ：そのフォルダ内の保護を許可済みにし、
+ * フォルダ内のものを選ぶ（ほかの選択はそのまま）。全部が選ばれたら、いちばん古いものを残す。
+ */
+export function applyAllowedFolder(
+  groups: DupGroup[],
+  sel: Record<string, boolean[]>,
+  folder: string,
+): { groups: DupGroup[]; sel: Record<string, boolean[]> } {
+  const nextSel = { ...sel };
+  const nextGroups = groups.map((g) => {
+    if (!g.files.some((f) => isUnder(f.path, folder))) return g;
+    const files = g.files.map((f) =>
+      f.protected && isUnder(f.path, folder) ? { ...f, protected: false, allowed: true } : f,
+    );
+    const cur = sel[g.hash] ?? files.map(() => false);
+    const next = files.map((f, i) => Boolean(cur[i]) || (isUnder(f.path, folder) && !f.protected));
+    if (next.every(Boolean)) {
+      const keep = autoSelect({ ...g, files }, "keepOldest").findIndex((x) => !x);
+      next[keep >= 0 ? keep : 0] = false;
+    }
+    nextSel[g.hash] = next;
+    return { ...g, files };
+  });
+  return { groups: nextGroups, sel: nextSel };
+}
+
 type Phase =
   | { kind: "idle" }
   | { kind: "running"; progress: Extract<DupEvent, { kind: "progress" }> | null }
@@ -57,6 +106,25 @@ export function DuplicatesView() {
   const add = useCart((s) => s.add);
   const setView = useScanStore((s) => s.setView);
   const chosen = scanId ?? ready[0]?.scanId ?? null;
+  const qc = useQueryClient();
+  const settings = useQuery({ queryKey: ["settings"], queryFn: getSettings });
+
+  // 保護フォルダ内の重複を、フォルダ単位で消せるようにする（設定に保存。ADR-0010）
+  const allowFolder = async (folder: string) => {
+    const s = settings.data ?? (await getSettings());
+    if (!window.confirm(t("dupes.allowConfirm", { folder }))) return;
+    try {
+      const saved = await saveSettings({ ...s, dupAllowedFolders: [...s.dupAllowedFolders, folder] });
+      qc.setQueryData(["settings"], saved);
+    } catch (err: unknown) {
+      window.alert(String(err));
+      return;
+    }
+    if (phase.kind !== "done") return;
+    const next = applyAllowedFolder(phase.groups, sel, folder);
+    setPhase({ kind: "done", groups: next.groups });
+    setSel(next.sel);
+  };
 
   const start = () => {
     if (chosen == null) return;
@@ -176,14 +244,16 @@ export function DuplicatesView() {
                   {g.files.map((f, i) => {
                     const cur = sel[g.hash] ?? [];
                     const checked = Boolean(cur[i]);
-                    // 残りが 1 つになる選択はできない（必ず 1 つ残す）
+                    // 残りが 1 つになる選択はできない（必ず 1 つ残す）。保護フォルダ内は許可するまで選べない
                     const remaining = cur.filter((x) => !x).length;
-                    const lockLast = !checked && remaining <= 1;
+                    const lockLast = !checked && (remaining <= 1 || f.protected);
+                    const folder = f.protected ? parentFolder(f.path) : null;
                     return (
                       <li key={f.path} className="flex items-center gap-2">
                         <input
                           type="checkbox"
                           aria-label={f.path}
+                          title={f.protected ? t("dupes.protectedHint") : undefined}
                           checked={checked}
                           disabled={lockLast}
                           onChange={() => {
@@ -196,6 +266,12 @@ export function DuplicatesView() {
                           {f.path}
                         </span>
                         {f.protected && <span className="text-xs">🔒 {t("dupes.protected")}</span>}
+                        {folder && (
+                          <button type="button" className="btn text-xs" onClick={() => void allowFolder(folder)}>
+                            {t("dupes.allowFolder")}
+                          </button>
+                        )}
+                        {f.allowed && <span className="text-xs">✓ {t("dupes.allowed")}</span>}
                         {f.inDownloads && <span className="text-xs text-[var(--muted)]">{t("dupes.downloads")}</span>}
                         <span className="w-24 text-right text-xs tabular-nums">
                           {f.modified ? new Date(f.modified).toLocaleDateString("ja-JP") : "—"}

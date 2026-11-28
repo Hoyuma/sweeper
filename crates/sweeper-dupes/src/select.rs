@@ -76,6 +76,7 @@ mod tests {
                     path: (*p).into(),
                     modified: Some(*m),
                     protected: *prot,
+                    allowed: false,
                     in_downloads: *dl,
                 })
                 .collect(),

@@ -34,8 +34,10 @@ pub struct DupFile {
     pub path: String,
     /// UNIX ミリ秒
     pub modified: Option<i64>,
-    /// 保護フォルダ（個人フォルダ・同期フォルダ・業務フォルダなど）の中か
+    /// 保護フォルダ（個人フォルダ・同期フォルダ・業務フォルダなど）の中で、消せないか
     pub protected: bool,
+    /// 保護フォルダの中だが、重複の削除を許可したフォルダなので消せる（ADR-0010）
+    pub allowed: bool,
     /// 「ダウンロード」フォルダの中か
     pub in_downloads: bool,
 }
@@ -60,6 +62,8 @@ pub struct Options {
     pub threads: usize,
     /// 「ダウンロード」フォルダ（自動選択の軸に使う）
     pub downloads: Option<NormalizedPath>,
+    /// 重複の削除を許可したフォルダ（保護フォルダ内でも消せる。ADR-0010）
+    pub allowed: Vec<NormalizedPath>,
 }
 
 impl Default for Options {
@@ -68,6 +72,7 @@ impl Default for Options {
             min_size: 1024 * 1024,
             threads: 8,
             downloads: None,
+            allowed: Vec::new(),
         }
     }
 }
@@ -321,14 +326,20 @@ pub fn find(
         .map(|((hash, size), list)| {
             let mut files: Vec<DupFile> = list
                 .into_iter()
-                .map(|c| DupFile {
-                    protected: guard.check_lexical(&c.path).is_err(),
-                    in_downloads: opts
-                        .downloads
-                        .as_ref()
-                        .is_some_and(|d| c.path.starts_with(d)),
-                    modified: sweeper_index::filetime_to_unix_ms(c.modified),
-                    path: c.path.as_str().to_owned(),
+                .map(|c| {
+                    let in_protection = guard.check_lexical(&c.path).is_err();
+                    let allowed =
+                        in_protection && sweeper_guard::dup_allowed(&c.path, &opts.allowed);
+                    DupFile {
+                        protected: in_protection && !allowed,
+                        allowed,
+                        in_downloads: opts
+                            .downloads
+                            .as_ref()
+                            .is_some_and(|d| c.path.starts_with(d)),
+                        modified: sweeper_index::filetime_to_unix_ms(c.modified),
+                        path: c.path.as_str().to_owned(),
+                    }
                 })
                 .collect();
             files.sort_by(|a, b| a.path.cmp(&b.path));
@@ -456,6 +467,7 @@ mod tests {
             min_size: 1000,
             threads: 2,
             downloads: Some(NormalizedPath::new(root.join("Downloads").to_str().unwrap()).unwrap()),
+            allowed: vec![],
         };
         let groups = find(&ix, &guard, None, 0, &opts, &Counters::default());
         assert_eq!(groups.len(), 1);
@@ -464,7 +476,21 @@ mod tests {
         assert_eq!(g.wasted, 600_000);
         assert_eq!(g.hash, blake3::hash(&data).to_hex().to_string());
         assert_eq!(g.files.iter().filter(|f| f.protected).count(), 1);
+        assert!(g.files.iter().all(|f| !f.allowed));
         assert_eq!(g.files.iter().filter(|f| f.in_downloads).count(), 2);
+
+        // Docs を「重複の削除を許可」すると、保護ではなく許可済みとして返る
+        let opts = Options {
+            allowed: vec![NormalizedPath::new(root.join("Docs").to_str().unwrap()).unwrap()],
+            ..opts
+        };
+        let groups = find(&ix, &guard, None, 0, &opts, &Counters::default());
+        let docs = groups[0]
+            .files
+            .iter()
+            .find(|f| f.path.contains("Docs"))
+            .unwrap();
+        assert!(!docs.protected && docs.allowed);
     }
 
     #[test]
@@ -480,6 +506,7 @@ mod tests {
             min_size: 1000,
             threads: 1,
             downloads: None,
+            allowed: vec![],
         };
         let cache = HashCache::open_in_memory().unwrap();
         // frn を入れたインデックス（キャッシュが効くように）

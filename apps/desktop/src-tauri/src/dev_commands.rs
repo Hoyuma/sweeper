@@ -253,6 +253,7 @@ pub fn find_duplicates(
                 downloads: known_folder(&FOLDERID_Downloads)
                     .ok()
                     .and_then(|p| sweeper_core::NormalizedPath::new(&p.to_string_lossy()).ok()),
+                allowed: st.settings.read().expect("ロック").dup_allowed(),
             };
             let worker = {
                 let counters = counters.clone();
@@ -299,12 +300,14 @@ mod tests {
                     path: r"C:\a".into(),
                     modified: None,
                     protected: false,
+                    allowed: false,
                     in_downloads: false,
                 },
                 sweeper_dupes::DupFile {
                     path: r"C:\b".into(),
                     modified: None,
                     protected: false,
+                    allowed: false,
                     in_downloads: false,
                 },
             ],

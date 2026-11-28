@@ -261,7 +261,10 @@ pub fn build_plan(
 ) -> Result<PlanView, CommandError> {
     let guard = state.guards.guard.read().expect("ロック").clone();
     let detection = state.guards.last.read().expect("ロック").clone();
-    let quarantine_safe = state.settings.read().expect("ロック").quarantine_safe_items;
+    let (quarantine_safe, dup_allowed) = {
+        let st = state.settings.read().expect("ロック");
+        (st.quarantine_safe_items, st.dup_allowed())
+    };
     let rules = sweeper_rules::builtin_rules();
     let mut items = Vec::new();
     let mut rejected = Vec::new();
@@ -363,7 +366,19 @@ pub fn build_plan(
                     });
                     continue;
                 }
-                (path, Action::Quarantine, vec![], false, "duplicate".into())
+                // 重複は許可フォルダの中なら既定保護でも隔離できる（ADR-0010）
+                push_item_with(
+                    &guard,
+                    &dup_allowed,
+                    &path,
+                    Action::Quarantine,
+                    vec![],
+                    false,
+                    "duplicate".into(),
+                    &mut items,
+                    &mut rejected,
+                );
+                continue;
             }
             CartEntry::Leftover { path } => {
                 if !state.uninstall.is_known_leftover(&path) {
@@ -460,7 +475,33 @@ fn push_item(
     items: &mut Vec<PlanItem>,
     rejected: &mut Vec<Rejected>,
 ) {
-    match guard.check(path) {
+    push_item_with(
+        guard,
+        &[],
+        path,
+        action,
+        requires_closed,
+        reboot_ok,
+        source,
+        items,
+        rejected,
+    );
+}
+
+/// `dup_allowed` が空でなければ重複用の判定（[`sweeper_guard::Guard::check_duplicate`]）を使う。
+#[allow(clippy::too_many_arguments)]
+fn push_item_with(
+    guard: &sweeper_guard::Guard,
+    dup_allowed: &[NormalizedPath],
+    path: &str,
+    action: Action,
+    requires_closed: Vec<String>,
+    reboot_ok: bool,
+    source: String,
+    items: &mut Vec<PlanItem>,
+    rejected: &mut Vec<Rejected>,
+) {
+    match guard.check_duplicate(path, dup_allowed) {
         Verdict::Allow(g) => {
             // 中身を消す場合の大きさは、フォルダ自体の割当ではなく配下の合計
             let alloc = if matches!(action, Action::DeleteContents { .. }) || g.is_dir() {
@@ -476,6 +517,12 @@ fn push_item(
                 requires_closed,
                 reboot_ok,
                 source,
+                // 実行直前の再検証でも同じ許可を使えるよう、当てはまった許可フォルダだけを持たせる
+                dup_allowed: dup_allowed
+                    .iter()
+                    .filter(|a| sweeper_guard::dup_allowed(g.path(), std::slice::from_ref(a)))
+                    .map(|a| a.as_str().to_owned())
+                    .collect(),
             });
         }
         Verdict::Deny(r) => rejected.push(Rejected {
@@ -854,6 +901,7 @@ mod tests {
                 requires_closed: vec![],
                 reboot_ok: false,
                 source: "t".into(),
+                dup_allowed: vec![],
             },
             Verdict::Deny(r) => panic!("{r}"),
         };

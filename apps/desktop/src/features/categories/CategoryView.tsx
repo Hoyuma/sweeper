@@ -70,7 +70,12 @@ function RuleCard({ rule, items }: { rule: RuleInfo; items: Item[] }) {
   const { t } = useTranslation();
   const cart = useCart((s) => s.items);
   const toggle = useCart((s) => s.toggle);
+  const add = useCart((s) => s.add);
+  const remove = useCart((s) => s.remove);
   const total = items.filter((i) => !i.denied).reduce((s, i) => s + i.alloc, 0);
+  // ルール単位でまとめて選ぶ（大事な拡張子の項目も含む）。1 件ずつのチェックを続けなくて済むように
+  const choosable = items.filter(selectable).map((i) => toCartItem(rule, i));
+  const allChosen = choosable.length > 0 && choosable.every((c) => cart[c.key]);
   return (
     <article
       data-testid={`rule-${rule.id}`}
@@ -81,6 +86,16 @@ function RuleCard({ rule, items }: { rule: RuleInfo; items: Item[] }) {
         <RiskBadge risk={rule.risk} />
         <span className="text-xs text-[var(--muted)]">{t(`method.${rule.method}`)}</span>
         <span className="ml-auto tabular-nums">{items.length > 0 ? formatBytes(total) : "—"}</span>
+        {choosable.length > 1 && (
+          <button
+            type="button"
+            className="btn text-xs"
+            title={t("categories.selectRuleHint")}
+            onClick={() => (allChosen ? choosable.forEach((c) => remove(c.key)) : add(choosable))}
+          >
+            {allChosen ? t("categories.unselectRule") : t("categories.selectRule", { count: choosable.length })}
+          </button>
+        )}
       </header>
       {/* 「消すとどうなるか」は必ず出す（CLAUDE.md） */}
       <p className="mt-2 text-sm">{rule.explain}</p>

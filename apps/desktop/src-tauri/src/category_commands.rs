@@ -111,8 +111,12 @@ pub fn save_settings(
 ) -> Result<Settings, CommandError> {
     let s = settings.sanitized();
     settings::save(&state.data_dir, &s).map_err(|e| CommandError::Internal(e.to_string()))?;
-    *state.settings.write().expect("ロック") = s.clone();
-    state.guards.rebuild(guard_settings(&state, &s));
+    let old = std::mem::replace(&mut *state.settings.write().expect("ロック"), s.clone());
+    // 保護が変わったときだけガードを作り直す（作り直すと検出結果も捨てるので、
+    // 重複の許可フォルダや動作の設定だけの変更では片付けリストの項目を無効にしない）
+    if old.work_folders != s.work_folders || old.unprotected != s.unprotected {
+        state.guards.rebuild(guard_settings(&state, &s));
+    }
     Ok(s)
 }
 

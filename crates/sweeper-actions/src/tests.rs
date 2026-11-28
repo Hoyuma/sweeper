@@ -52,6 +52,7 @@ fn plan_item(g: &Guard, p: &Path, action: Action) -> PlanItem {
         requires_closed: vec![],
         reboot_ok: false,
         source: "test".into(),
+        dup_allowed: vec![],
     }
 }
 
@@ -250,6 +251,65 @@ fn executor_revalidates_and_journals_every_item() {
         .unwrap();
     assert_eq!(entries.len(), 4);
     assert!(entries.iter().all(|e| e.result != EntryResult::Pending));
+}
+
+#[test]
+fn duplicate_allowance_applies_to_quarantine_only() {
+    // 保護フォルダ内の重複：許可フォルダ付きの隔離は通り、同じ許可でも完全削除は拒否される（ADR-0010）
+    let d = tempfile::tempdir().unwrap();
+    let root = real(d.path());
+    let photos = root.join("Photos");
+    fs::create_dir_all(&photos).unwrap();
+    let a = photos.join("a.jpg");
+    let b = photos.join("b.jpg");
+    fs::write(&a, b"same").unwrap();
+    fs::write(&b, b"same").unwrap();
+    let g = guard(&[&photos]);
+    let allowed = NormalizedPath::new(photos.to_str().unwrap()).unwrap();
+    let item = |p: &Path, action: Action| {
+        let Verdict::Allow(gp) =
+            g.check_duplicate(p.to_str().unwrap(), std::slice::from_ref(&allowed))
+        else {
+            panic!("許可フォルダ内は計画できる");
+        };
+        PlanItem {
+            path: gp.path().as_str().to_owned(),
+            action,
+            expected: *gp.identity(),
+            alloc: gp.identity().alloc,
+            requires_closed: vec![],
+            reboot_ok: false,
+            source: "duplicate".into(),
+            dup_allowed: vec![allowed.as_str().to_owned()],
+        }
+    };
+    let j = Journal::open_in_memory().unwrap();
+    let store = QuarantineStore::new(Location::Fixed(root.join("q")), false);
+    let mut outcomes = Vec::new();
+    execute(
+        &[item(&a, Action::Quarantine), item(&b, Action::Delete)],
+        &g,
+        &j,
+        &store,
+        &AtomicBool::new(false),
+        |p| outcomes.push(p.outcome),
+    )
+    .unwrap();
+    assert!(
+        matches!(outcomes[0], Outcome::Quarantined { .. }),
+        "{outcomes:?}"
+    );
+    assert!(
+        matches!(
+            &outcomes[1],
+            Outcome::Skipped {
+                reason: Skip::Denied { .. }
+            }
+        ),
+        "{outcomes:?}"
+    );
+    assert!(!a.exists());
+    assert!(b.is_file(), "完全削除には許可が効かない");
 }
 
 #[test]
@@ -463,6 +523,7 @@ fn cleaning_all_fixture_caches_never_touches_protected_files() {
                 requires_closed: vec![],
                 reboot_ok: false,
                 source: "bug".into(),
+                dup_allowed: vec![],
             });
         }
     }

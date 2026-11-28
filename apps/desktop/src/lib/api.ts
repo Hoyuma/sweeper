@@ -189,6 +189,8 @@ export interface Settings {
   wizardDone: boolean;
   workFolders: string[];
   unprotected: string[];
+  /** 重複ファイルに限って削除（隔離）を許可するフォルダ（ADR-0010） */
+  dupAllowedFolders: string[];
   quarantineDays: number;
   includeOtherUsers: boolean;
   quarantineSafeItems: boolean;
@@ -533,7 +535,10 @@ export interface ToolOutput {
 export interface DupFile {
   path: string;
   modified: number | null;
+  /** 保護フォルダの中で、消せない */
   protected: boolean;
+  /** 保護フォルダの中だが、重複の削除を許可したフォルダなので消せる */
+  allowed: boolean;
   inDownloads: boolean;
 }
 

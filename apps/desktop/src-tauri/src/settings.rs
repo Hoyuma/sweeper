@@ -13,6 +13,8 @@ pub struct Settings {
     pub work_folders: Vec<String>,
     /// 既定保護から外したフォルダ（絶対保護は外せない）
     pub unprotected: Vec<String>,
+    /// 重複ファイルに限って削除（隔離）を許可するフォルダ（ADR-0010。絶対保護・ドライブ直下は不可）
+    pub dup_allowed_folders: Vec<String>,
     /// 隔離してから完全削除するまでの日数
     pub quarantine_days: u32,
     /// 他のユーザーのキャッシュも対象にする（家族 PC 向け。既定オフ）
@@ -29,6 +31,7 @@ impl Default for Settings {
             wizard_done: false,
             work_folders: Vec::new(),
             unprotected: Vec::new(),
+            dup_allowed_folders: Vec::new(),
             quarantine_days: 7,
             include_other_users: false,
             quarantine_safe_items: false,
@@ -48,7 +51,20 @@ impl Settings {
         };
         clean(&mut self.work_folders);
         clean(&mut self.unprotected);
+        clean(&mut self.dup_allowed_folders);
+        // ドライブ直下を許可するとドライブ全体の重複が対象になるので受け付けない
+        self.dup_allowed_folders
+            .retain(|s| sweeper_core::NormalizedPath::new(s).is_ok_and(|p| p.parent().is_some()));
         self
+    }
+
+    /// 重複の削除を許可したフォルダ（正規化済み）。
+    pub fn dup_allowed(&self) -> Vec<sweeper_core::NormalizedPath> {
+        self.dup_allowed_folders
+            .iter()
+            .filter_map(|s| sweeper_core::NormalizedPath::new(s).ok())
+            .filter(|p| p.parent().is_some())
+            .collect()
     }
 }
 
@@ -87,6 +103,13 @@ mod tests {
         .sanitized();
         assert_eq!(s.work_folders, vec![r"D:\Work".to_owned()]);
         assert_eq!(s.quarantine_days, 1);
+        let s2 = Settings {
+            dup_allowed_folders: vec!["C:\\".into(), r"D:\Photos".into()],
+            ..Default::default()
+        }
+        .sanitized();
+        assert_eq!(s2.dup_allowed_folders, vec![r"D:\Photos".to_owned()]);
+        assert_eq!(s2.dup_allowed().len(), 1);
         save(d.path(), &s).unwrap();
         assert_eq!(load(d.path()), s);
         // 壊れたファイルは既定値

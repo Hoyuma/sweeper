@@ -3,6 +3,7 @@ import { fireEvent, render, screen, waitFor, within } from "@testing-library/rea
 import { beforeEach, describe, expect, it } from "vitest";
 import { App } from "./App";
 import type { AppInfo, ChildRow, Detection, ScanEvent, Settings, VolumeInfo } from "./lib/api";
+import { useCart } from "./store/cart";
 import { useScanStore } from "./store/scan";
 
 const initial = useScanStore.getState();
@@ -46,6 +47,7 @@ const settings: Settings = {
   wizardDone: true,
   workFolders: [],
   unprotected: [],
+  dupAllowedFolders: [],
   quarantineDays: 7,
   includeOtherUsers: false,
   quarantineSafeItems: false,
@@ -264,6 +266,56 @@ describe("App", () => {
     const items = within(rule).getAllByTestId("item");
     expect(items[0]).toHaveTextContent("既定で選択");
     expect(items[1]).toHaveTextContent("保護：業務フォルダ");
+  });
+
+  it("ルール単位でまとめて選べる（1 件ずつ確認の項目も含む）・まとめて外せる", async () => {
+    const thumb = (n: number) => ({
+      ruleId: "shell.thumbcache",
+      path: `C:\\Users\\a\\AppData\\Local\\Microsoft\\Windows\\Explorer\\thumbcache_${n}.db`,
+      isDir: false,
+      size: 1024,
+      alloc: 1024,
+      files: 1,
+      viaHandler: false,
+      denied: null,
+      needsIndividualCheck: true,
+      selectedByDefault: false,
+      sizeUnknown: false,
+    });
+    const d: Detection = {
+      ...detection,
+      categories: [{ id: "thumbnails", risk: "safe", reclaimable: 2048, items: 2, rules: 1 }],
+      rules: [
+        {
+          id: "shell.thumbcache",
+          category: "thumbnails",
+          name: "サムネイルのキャッシュ",
+          group: null,
+          risk: "safe",
+          explain: "作り直される",
+          requiresClosed: [],
+          method: "deleteDir",
+          handler: null,
+          rebootOk: true,
+        },
+      ],
+      items: [thumb(16), thumb(32)],
+    };
+    mockIPC((cmd) => {
+      if (cmd === "detect_categories") return d;
+      if (base(cmd) !== undefined) return base(cmd);
+      if (cmd === "get_app_info") return info("elevated");
+      if (cmd === "get_volumes") return [];
+    });
+    useCart.setState({ items: {} });
+    render(<App />);
+    fireEvent.click(await screen.findByTestId("category-thumbnails"));
+    const rule = await screen.findByTestId("rule-shell.thumbcache");
+    fireEvent.click(within(rule).getByRole("button", { name: "まとめて選ぶ（2 件）" }));
+    expect(Object.keys(useCart.getState().items)).toHaveLength(2);
+    for (const box of within(rule).getAllByRole("checkbox")) expect(box).toBeChecked();
+    fireEvent.click(within(rule).getByRole("button", { name: "まとめて外す" }));
+    expect(Object.keys(useCart.getState().items)).toHaveLength(0);
   });
 
   it("初回はウィザードを出し、業務フォルダを登録して完了できる", async () => {
