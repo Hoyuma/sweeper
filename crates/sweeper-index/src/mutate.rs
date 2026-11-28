@@ -187,6 +187,63 @@ impl Index {
         }
     }
 
+    /// 絶対パスからノードを探す（大小文字無視）。ツリーの外なら `None`。
+    pub fn find_path(&self, p: &sweeper_core::NormalizedPath) -> Option<NodeId> {
+        if !p.starts_with(&self.root_path) {
+            return None;
+        }
+        let skip = self.root_path.components().count();
+        let mut cur = ROOT;
+        for comp in p.components().skip(skip) {
+            let up = comp.to_lowercase();
+            cur = self
+                .children(cur)
+                .find(|&c| self.name(c).to_lowercase() == up)?;
+        }
+        Some(cur)
+    }
+
+    /// フォルダの中身を、別に走査した結果（`fresh` のルート直下）で置き換える（中身の削除後の即時反映）。
+    pub fn replace_contents(&mut self, dir: NodeId, fresh: &Index) -> bool {
+        if !self.is_live(dir) || self.nodes[dir as usize].flags & flags::DIR == 0 {
+            return false;
+        }
+        let old: Vec<NodeId> = self.children(dir).collect();
+        for c in old {
+            self.remove(c);
+        }
+        let mut queue: std::collections::VecDeque<(NodeId, NodeId)> = [(ROOT, dir)].into();
+        while let Some((src, dst)) = queue.pop_front() {
+            for c in fresh.children(src) {
+                let n = &fresh.nodes[c as usize];
+                let is_dir = n.flags & flags::DIR != 0;
+                let placeholder = n.flags & flags::PLACEHOLDER != 0;
+                let id = self.add(
+                    dst,
+                    &crate::Entry {
+                        name: fresh.name(c),
+                        flags: n.flags,
+                        // フォルダは配下の合計を持つので、自身の値として 0 を渡す（add が足し込み直す）
+                        size: if is_dir {
+                            0
+                        } else if placeholder {
+                            n.cloud
+                        } else {
+                            n.size
+                        },
+                        alloc: if is_dir { 0 } else { n.alloc },
+                        modified: n.modified,
+                        frn: fresh.frns[c as usize],
+                    },
+                );
+                if is_dir {
+                    queue.push_back((c, id));
+                }
+            }
+        }
+        true
+    }
+
     /// ファイル参照番号を設定する（ルートなど、追加時に分からなかったもの）。
     pub fn set_frn(&mut self, id: NodeId, frn: u64) {
         self.frns[id as usize] = frn;
@@ -306,6 +363,26 @@ mod tests {
         assert_eq!(ix.totals_of(a).size, 50);
         assert_eq!(ix.totals_of(a).cloud, 1000);
         assert!(!ix.update_file(a, 1, 1, 1, false), "ディレクトリは対象外");
+    }
+
+    #[test]
+    fn find_path_and_replace_contents() {
+        let (mut ix, [a, _b, f, _g]) = sample();
+        let p = |s: &str| NormalizedPath::new(s).unwrap();
+        assert_eq!(ix.find_path(&p(r"c:\A\F.BIN")), Some(f));
+        assert_eq!(ix.find_path(&p(r"C:\")), Some(ROOT));
+        assert_eq!(ix.find_path(&p(r"C:\a\nope")), None);
+        assert_eq!(ix.find_path(&p(r"D:\a")), None);
+        // a の中身を「sub の kept.bin だけ残った」状態に置き換える
+        let mut fresh = Index::new(p(r"C:\a"));
+        let sub = fresh.add(ROOT, &entry("sub", true, 0, 40));
+        fresh.add(sub, &entry("kept.bin", false, 7, 41));
+        assert!(ix.replace_contents(a, &fresh));
+        assert_eq!(ix.totals_of(a).size, 7);
+        assert_eq!(ix.totals_of(a).dirs, 1);
+        assert_eq!(ix.totals().size, 7);
+        assert!(ix.find_path(&p(r"C:\a\sub\kept.bin")).is_some());
+        assert!(ix.find_path(&p(r"C:\a\f.bin")).is_none());
     }
 
     #[test]

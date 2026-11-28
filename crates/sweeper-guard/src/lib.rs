@@ -49,7 +49,7 @@ pub enum DenyReason {
 }
 
 /// ファイルの同一性（スキャン時と実行時で一致するか確かめる）。
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct FileIdentity {
     pub volume_serial: u64,

@@ -24,6 +24,8 @@ sweeper-index.workspace = true
 sweeper-scan.workspace = true
 sweeper-guard.workspace = true
 sweeper-rules.workspace = true
+sweeper-actions.workspace = true
+sweeper-journal.workspace = true
 windows = { workspace = true }
 tauri = { version = "2.12", features = [] }
 tauri-plugin-single-instance = "2"

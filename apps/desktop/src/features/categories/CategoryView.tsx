@@ -1,6 +1,7 @@
 import { useTranslation } from "react-i18next";
 import { type Item, type RuleInfo, denyText } from "../../lib/api";
 import { formatBytes, formatCount } from "../../lib/format";
+import { type CartItem, cartKey, useCart } from "../../store/cart";
 import { useScanStore } from "../../store/scan";
 import { CategoryCards } from "./CategoryCards";
 import { RiskBadge } from "./RiskBadge";
@@ -16,6 +17,7 @@ function CategoryDetail({ id }: { id: string }) {
   const { t } = useTranslation();
   const { data } = useDetection();
   const openCategory = useScanStore((s) => s.openCategory);
+  const add = useCart((s) => s.add);
   if (!data) return null;
 
   const rules = data.rules.filter((r) => r.category === id);
@@ -25,11 +27,21 @@ function CategoryDetail({ id }: { id: string }) {
     groups.set(key, [...(groups.get(key) ?? []), r]);
   }
 
+  const defaults = rules.flatMap((r) =>
+    data.items
+      .filter((i) => i.ruleId === r.id && i.selectedByDefault && selectable(i))
+      .map((i) => toCartItem(r, i)),
+  );
   return (
     <div className="max-w-5xl space-y-4">
-      <button type="button" className="btn" onClick={() => openCategory(null)}>
-        ← {t("categories.back")}
-      </button>
+      <div className="flex gap-2">
+        <button type="button" className="btn" onClick={() => openCategory(null)}>
+          ← {t("categories.back")}
+        </button>
+        <button type="button" className="btn" disabled={defaults.length === 0} onClick={() => add(defaults)}>
+          {t("categories.addDefaults")}
+        </button>
+      </div>
       <h3 className="text-lg font-semibold">{t(`category.${id}`, { defaultValue: id })}</h3>
       {[...groups.entries()].map(([group, rs]) => (
         <section key={group || "_"} className="space-y-2">
@@ -43,8 +55,21 @@ function CategoryDetail({ id }: { id: string }) {
   );
 }
 
+/** 検出項目を片付けリストの 1 件にする。 */
+export function toCartItem(rule: RuleInfo, i: Item): CartItem {
+  const entry = { kind: "rule" as const, ruleId: rule.id, path: i.path };
+  return { key: cartKey(entry), entry, label: rule.name, path: i.path, alloc: i.alloc };
+}
+
+/** 選べる項目か（保護されていない・公式手段ではない）。公式手段はシステム画面から実行する。 */
+export function selectable(i: Item): boolean {
+  return !i.denied && !i.viaHandler;
+}
+
 function RuleCard({ rule, items }: { rule: RuleInfo; items: Item[] }) {
   const { t } = useTranslation();
+  const cart = useCart((s) => s.items);
+  const toggle = useCart((s) => s.toggle);
   const total = items.filter((i) => !i.denied).reduce((s, i) => s + i.alloc, 0);
   return (
     <article
@@ -70,6 +95,13 @@ function RuleCard({ rule, items }: { rule: RuleInfo; items: Item[] }) {
         <ul className="mt-2 space-y-1 text-xs">
           {items.map((i) => (
             <li key={i.path} className="flex items-center gap-2" data-testid="item">
+              <input
+                type="checkbox"
+                aria-label={t("categories.select", { path: i.path })}
+                disabled={!selectable(i)}
+                checked={Boolean(cart[toCartItem(rule, i).key])}
+                onChange={() => toggle(toCartItem(rule, i))}
+              />
               <span className="min-w-0 flex-1 truncate font-mono" title={i.path}>
                 {i.path}
               </span>

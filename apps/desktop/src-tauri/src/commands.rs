@@ -43,6 +43,9 @@ mod tests {
             scans: Default::default(),
             settings: Default::default(),
             guards: crate::category_commands::GuardState::new(Default::default()),
+            cleanup: crate::cleanup_commands::CleanupState::in_memory(
+                std::env::temp_dir().join("sweeper-test-q"),
+            ),
         };
         let json = serde_json::to_value(app_info(&state)).unwrap();
         // フロントエンドの AppInfo 型（src/lib/api.ts）と一致させる

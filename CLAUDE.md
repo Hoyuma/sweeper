@@ -43,3 +43,6 @@
 - Windows マニフェスト（src-tauri/manifests）は ASCII のみ。日本語コメントを入れるとリソースコンパイラで化け、exe が「サイドバイサイド構成が正しくない」(14001) で起動しない。
 - pnpm の minimumReleaseAge で弾かれた依存を除外リストに足さない。バージョン範囲を緩めて、条件を満たす版を選ばせる。
 - tauri::generate_context! は apps/desktop/dist を要求する。cargo clippy/test の前に pnpm build を一度実行する。
+- Bash ツールに渡したヒアドキュメントや python -c の中では `\\` が `\` に潰れ、`\a` `\f` が制御文字になることがある。
+  Windows パスなどバックスラッシュを含む編集は Edit/Write ツールで行う（スクリプトが必要なら Write で .py を書いてから実行）。
+- zustand v5 のセレクタで毎回新しい配列・オブジェクトを返す（`Object.values(s.items)` など）と無限再描画になる。元の値を選んでから変換する。

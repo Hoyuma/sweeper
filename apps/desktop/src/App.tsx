@@ -3,11 +3,14 @@ import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import { CategoryCards } from "./features/categories/CategoryCards";
 import { CategoryView } from "./features/categories/CategoryView";
+import { CleanupView } from "./features/cleanup/CleanupView";
+import { HistoryView, QuarantineList } from "./features/history/HistoryView";
 import { DriveList } from "./features/scan/DriveList";
 import { ExploreView } from "./features/scan/ExploreView";
 import { SettingsView } from "./features/settings/SettingsView";
 import { SetupWizard } from "./features/settings/SetupWizard";
 import { type AppInfo, getAppInfo, getSettings } from "./lib/api";
+import { useCart } from "./store/cart";
 import { type View, useScanStore } from "./store/scan";
 
 export function App() {
@@ -37,7 +40,7 @@ const NAV: { view: View; icon: string }[] = [
   { view: "settings", icon: "🔧" },
 ];
 
-const IMPLEMENTED: View[] = ["home", "explore", "categories", "settings"];
+const IMPLEMENTED: View[] = ["home", "explore", "categories", "cleanup", "history", "settings"];
 
 function Shell() {
   const { t } = useTranslation();
@@ -45,6 +48,7 @@ function Shell() {
   const settings = useQuery({ queryKey: ["settings"], queryFn: getSettings });
   const view = useScanStore((s) => s.view);
   const setView = useScanStore((s) => s.setView);
+  const cartCount = useCart((s) => Object.keys(s.items).length);
 
   return (
     <div className="flex h-full">
@@ -70,6 +74,14 @@ function Shell() {
           >
             <span aria-hidden="true">{n.icon}</span>
             <span className="hidden lg:inline">{t(`nav.${n.view}`)}</span>
+            {n.view === "cleanup" && cartCount > 0 && (
+              <span
+                data-testid="cart-count"
+                className="ml-auto rounded-full bg-[var(--accent)] px-1.5 text-[10px] text-[AccentColorText]"
+              >
+                {cartCount}
+              </span>
+            )}
           </button>
         ))}
       </nav>
@@ -88,6 +100,8 @@ function Shell() {
           {view === "home" && <Home info={info.data} />}
           {view === "explore" && <ExploreView />}
           {view === "categories" && <CategoryView />}
+          {view === "cleanup" && <CleanupView />}
+          {view === "history" && <HistoryView />}
           {view === "settings" && settings.data && <SettingsView settings={settings.data} />}
           {!IMPLEMENTED.includes(view) && (
             <p className="text-[var(--muted)]">{t("common.comingSoon")}</p>
@@ -115,6 +129,11 @@ function Home({ info }: { info: AppInfo | undefined }) {
       <section>
         <h3 className="mb-2 text-sm font-semibold">{t("home.categories")}</h3>
         <CategoryCards />
+      </section>
+      {/* 隔離中は容量がまだ空かないので、常に量と「今すぐ完全削除」を出す（PLAN.md「隔離」） */}
+      <section>
+        <h3 className="mb-2 text-sm font-semibold">{t("history.quarantine")}</h3>
+        <QuarantineList />
       </section>
       {info && (
         <section className="text-xs text-[var(--muted)]">
