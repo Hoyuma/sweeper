@@ -97,7 +97,7 @@ sweeper/
 - **絶対保護（設定で外せない）**：`C:\Windows`（公式手段経由の掃除を除く）、`Program Files` と `Program Files (x86)`（アンインストーラ経由のみ）、`System Volume Information`、`$` で始まるNTFSメタデータ、`pagefile.sys`・`hiberfil.sys`・`swapfile.sys`（設定変更でのみ縮小）、レジストリハイブ、プロファイル直下の `NTUSER.DAT` 類
 - **既定保護（外すには明示操作）**：デスクトップ・ドキュメント・ピクチャ・ビデオ・ミュージック（`SHGetKnownFolderPath` で実パスを取得し、場所を移していても追従）、OneDrive・Dropbox・Google Drive・iCloudの同期フォルダ（レジストリと SyncRootManager から検出）、Gitリポジトリ全体、ユーザーが登録した業務フォルダ
 - **Gitリポジトリ内の例外**：`node_modules`・`target` など開発キャッシュルールが指すフォルダで、かつ `.gitignore` で除外されている（`gix` で判定）ものだけ削除可
-- **大事な拡張子**：Office文書、PDF、画像・RAW、PSD、動画、アーカイブ、秘密鍵・証明書（`.pfx` `.pem` `.kdbx` 等）は、保護外の場所でも**自動選択しない**。消すには1件ずつチェックが必要
+- **大事な拡張子**：Office文書、PDF、画像・RAW、PSD、動画、アーカイブ、秘密鍵・証明書（`.pfx` `.pem` `.kdbx` 等）は、保護外の場所でも**自動選択しない**。消すには1件ずつチェック（またはルール単位の「まとめて選ぶ」）が必要。ルールが拡張子まで名指ししているもの（`thumbcache_*.db` など）は対象外（ADR-0010）
 - **パスの罠対策**：判定前に `GetFinalPathNameByHandle` で正規化（8.3短縮名・大小文字・`\\?\` 接頭辞を統一）。ジャンクション・シンボリックリンクは**絶対に辿らず**、消すのはリンクそのものだけ（`FILE_FLAG_OPEN_REPARSE_POINT`）
 
 ### 2. リスク別の既定動作
