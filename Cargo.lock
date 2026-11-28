@@ -3808,6 +3808,8 @@ dependencies = [
  "serde_json",
  "sweeper-actions",
  "sweeper-core",
+ "sweeper-devcache",
+ "sweeper-dupes",
  "sweeper-guard",
  "sweeper-index",
  "sweeper-journal",
@@ -3823,6 +3825,35 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "windows",
+]
+
+[[package]]
+name = "sweeper-devcache"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "sweeper-core",
+ "sweeper-index",
+ "tempfile",
+ "tracing",
+]
+
+[[package]]
+name = "sweeper-dupes"
+version = "0.1.0"
+dependencies = [
+ "blake3",
+ "rayon",
+ "rusqlite",
+ "serde",
+ "sweeper-core",
+ "sweeper-guard",
+ "sweeper-index",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "windows",
+ "xxhash-rust",
 ]
 
 [[package]]
@@ -5390,6 +5421,12 @@ dependencies = [
  "once_cell",
  "pkg-config",
 ]
+
+[[package]]
+name = "xxhash-rust"
+version = "0.8.21"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "40de123dbb523ebcc00d61ec01840ad192578afc378d859f3429caa38308fad5"
 
 [[package]]
 name = "yoke"

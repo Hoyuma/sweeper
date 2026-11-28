@@ -3,6 +3,7 @@
 mod category_commands;
 mod cleanup_commands;
 mod commands;
+mod dev_commands;
 mod error;
 mod index_store;
 mod logging;
@@ -26,6 +27,7 @@ pub struct AppState {
     pub guards: category_commands::GuardState,
     pub cleanup: cleanup_commands::CleanupState,
     pub uninstall: uninstall_commands::UninstallState,
+    pub dev: dev_commands::DevState,
 }
 
 pub fn run() {
@@ -67,6 +69,7 @@ pub fn run() {
             guards,
             cleanup,
             uninstall: Default::default(),
+            dev: Default::default(),
         })
         .setup(move |app| {
             // 中断した操作の復帰と期限切れの隔離の削除は、画面を待たせないよう裏で行う
@@ -108,6 +111,11 @@ pub fn run() {
             uninstall_commands::detect_leftovers,
             uninstall_commands::remove_broken_entry,
             uninstall_commands::export_app_list,
+            dev_commands::find_dev_projects,
+            dev_commands::list_dev_tools,
+            dev_commands::run_dev_tool,
+            dev_commands::find_duplicates,
+            dev_commands::cancel_duplicates,
         ])
         .run(tauri::generate_context!())
         .expect("Tauri アプリの実行に失敗しました");

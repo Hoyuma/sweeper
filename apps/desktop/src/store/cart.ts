@@ -14,6 +14,8 @@ export interface CartItem {
 export function cartKey(e: CartEntry): string {
   if (e.kind === "rule") return `rule:${e.ruleId}:${e.path}`;
   if (e.kind === "leftover") return `leftover:${e.path}`;
+  if (e.kind === "dev") return `dev:${e.path}`;
+  if (e.kind === "duplicate") return `dup:${e.hash}:${e.path}`;
   return `manual:${e.scanId}:${e.nodeId}`;
 }
 

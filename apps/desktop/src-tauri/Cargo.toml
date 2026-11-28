@@ -27,6 +27,8 @@ sweeper-rules.workspace = true
 sweeper-actions.workspace = true
 sweeper-journal.workspace = true
 sweeper-uninstall.workspace = true
+sweeper-devcache.workspace = true
+sweeper-dupes.workspace = true
 windows = { workspace = true }
 tauri = { version = "2.12", features = [] }
 tauri-plugin-single-instance = "2"

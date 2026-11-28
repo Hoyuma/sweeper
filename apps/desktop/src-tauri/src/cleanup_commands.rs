@@ -162,6 +162,10 @@ pub enum CartEntry {
     Manual { scan_id: u32, node_id: u32 },
     /// アンインストール残骸（検出結果にあるパスだけ。必ず隔離）
     Leftover { path: String },
+    /// 開発キャッシュ（検出結果にあるパスだけ。安全なものは削除、要確認は隔離）
+    Dev { path: String },
+    /// 重複ファイル（検出結果のグループの一員だけ。必ず隔離。グループの全部は選べない）
+    Duplicate { hash: String, path: String },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -215,6 +219,14 @@ pub fn build_plan(
     let rules = sweeper_rules::builtin_rules();
     let mut items = Vec::new();
     let mut rejected = Vec::new();
+
+    // 重複：グループごとの選択数を数え、全部を選んだグループは丸ごと拒否する（必ず 1 つ残す）
+    let mut dup_counts: HashMap<String, usize> = HashMap::new();
+    for e in &entries {
+        if let CartEntry::Duplicate { hash, .. } = e {
+            *dup_counts.entry(hash.clone()).or_default() += 1;
+        }
+    }
 
     for e in entries {
         let (path, action, requires_closed, reboot_ok, source) = match e {
@@ -270,6 +282,42 @@ pub fn build_plan(
                     rule.reboot_ok,
                     rule.id.clone(),
                 )
+            }
+            CartEntry::Dev { path } => {
+                let Some(risk) = state.dev.dev_project(&path) else {
+                    rejected.push(Rejected {
+                        path,
+                        reason: "開発キャッシュの検出結果にない項目です（再検出してください）"
+                            .into(),
+                    });
+                    continue;
+                };
+                let action = if risk == sweeper_core::Risk::Safe && !quarantine_safe {
+                    Action::Delete
+                } else {
+                    Action::Quarantine
+                };
+                (path, action, vec![], false, "dev".into())
+            }
+            CartEntry::Duplicate { hash, path } => {
+                let Some(size) = state.dev.dup_group_size(&hash, &path) else {
+                    rejected.push(Rejected {
+                        path,
+                        reason: "重複の検出結果にない項目です（再検出してください）".into(),
+                    });
+                    continue;
+                };
+                let selected = dup_counts.get(&hash).copied().unwrap_or(0);
+                if !sweeper_dupes::validate_selection(size, selected) {
+                    rejected.push(Rejected {
+                        path,
+                        reason:
+                            "同じ中身のファイルを全部消すことはできません（1 つは残してください）"
+                                .into(),
+                    });
+                    continue;
+                }
+                (path, Action::Quarantine, vec![], false, "duplicate".into())
             }
             CartEntry::Leftover { path } => {
                 if !state.uninstall.is_known_leftover(&path) {

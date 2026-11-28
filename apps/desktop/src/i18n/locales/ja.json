@@ -312,5 +312,49 @@
       "failed": "失敗しました（コード {{code}}）",
       "timeout": "時間内に終わりませんでした"
     }
+  },
+  "dev": {
+    "tools": "開発ツールのキャッシュ（公式コマンドで掃除）",
+    "projects": "プロジェクトの再生成物",
+    "run": "実行する",
+    "notInstalled": "未インストール",
+    "timedOut": "（時間切れ）",
+    "runConfirm": "次のコマンドを実行します。ツール自身がキャッシュを消します：\n{{cmd}}",
+    "noProjects": "見つかりませんでした。ホームでドライブをスキャンしてから開いてください。",
+    "projectsHint": "最終更新が 30 日以上前のプロジェクトだけを初期選択しています。仮想環境と Unity の Library は要確認（隔離）です。",
+    "col": {
+      "project": "プロジェクト",
+      "kind": "種類",
+      "lastModified": "最終更新",
+      "size": "消せる容量"
+    },
+    "kind": {
+      "nodeModules": "node_modules",
+      "rustTarget": "Rust target",
+      "dotnetBuild": ".NET bin/obj",
+      "vsCache": "Visual Studio .vs",
+      "pythonVenv": "Python 仮想環境",
+      "unityLibrary": "Unity Library"
+    },
+    "addToCart": "選んだ {{count}} 件を片付けリストへ"
+  },
+  "dupes": {
+    "needScan": "ホームでドライブをスキャンしてから開いてください。",
+    "drive": "ドライブ",
+    "minSize": "最小サイズ",
+    "find": "重複を探す",
+    "progress": "段階 {{stage}}/3：候補 {{candidates}} 件・全体ハッシュ {{hashed}} 件（{{bytes}}）",
+    "summary": "{{groups}} グループ・無駄に使っている容量 {{wasted}}",
+    "strategy": "自動選択",
+    "strategies": {
+      "keepProtected": "保護フォルダ内を残す",
+      "keepOldest": "一番古いものを残す",
+      "deleteDownloads": "ダウンロード内を消す"
+    },
+    "addToCart": "選んだもの（{{bytes}}）を片付けリストへ（隔離）",
+    "group": "{{count}} 件・各 {{size}}・無駄 {{wasted}}",
+    "protected": "保護フォルダ",
+    "downloads": "ダウンロード",
+    "label": "重複ファイル"
   }
 }

@@ -27,6 +27,7 @@ pub const BUILTIN_PACKS: &[(&str, &str)] = &[
     ("crash.toml", include_str!("../../../rules/crash.toml")),
     ("windows.toml", include_str!("../../../rules/windows.toml")),
     ("recycle.toml", include_str!("../../../rules/recycle.toml")),
+    ("dev.toml", include_str!("../../../rules/dev.toml")),
     (
         "downloads.toml",
         include_str!("../../../rules/downloads.toml"),

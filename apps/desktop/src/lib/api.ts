@@ -289,7 +289,9 @@ export function denyText(d: DenyReason, t: TFunction): string {
 export type CartEntry =
   | { kind: "rule"; ruleId: string; path: string }
   | { kind: "manual"; scanId: number; nodeId: number }
-  | { kind: "leftover"; path: string };
+  | { kind: "leftover"; path: string }
+  | { kind: "dev"; path: string }
+  | { kind: "duplicate"; hash: string; path: string };
 
 export type PlanAction = "delete" | "deleteContents" | "quarantine";
 
@@ -484,4 +486,78 @@ export function removeBrokenEntry(id: string): Promise<string> {
 
 export function exportAppList(format: "json" | "csv"): Promise<string> {
   return invoke<string>("export_app_list", { format });
+}
+
+// ---- 開発キャッシュと重複（P5） ----
+
+export type DevKind = "nodeModules" | "rustTarget" | "dotnetBuild" | "vsCache" | "pythonVenv" | "unityLibrary";
+
+export interface DevProjectRow {
+  path: string;
+  projectDir: string;
+  projectName: string;
+  kind: DevKind;
+  risk: Risk;
+  lastModified: number | null;
+  alloc: number;
+  explain: string;
+  preselect: boolean;
+}
+
+export interface ToolRow {
+  id: string;
+  name: string;
+  exe: string;
+  args: string[];
+  risk: Risk;
+  explain: string;
+  installed: boolean;
+  cacheBytes: number | null;
+}
+
+export interface ToolOutput {
+  success: boolean;
+  code: number | null;
+  output: string;
+  timedOut: boolean;
+}
+
+export interface DupFile {
+  path: string;
+  modified: number | null;
+  protected: boolean;
+  inDownloads: boolean;
+}
+
+export interface DupGroup {
+  hash: string;
+  size: number;
+  files: DupFile[];
+  wasted: number;
+}
+
+export type DupEvent =
+  | { kind: "progress"; stage: number; candidates: number; hashed: number; hashedBytes: number }
+  | { kind: "done"; groups: DupGroup[] };
+
+export function findDevProjects(): Promise<DevProjectRow[]> {
+  return invoke<DevProjectRow[]>("find_dev_projects");
+}
+
+export function listDevTools(): Promise<ToolRow[]> {
+  return invoke<ToolRow[]>("list_dev_tools");
+}
+
+export function runDevTool(id: string): Promise<ToolOutput> {
+  return invoke<ToolOutput>("run_dev_tool", { id });
+}
+
+export function findDuplicates(scanId: number, minSize: number, onEvent: (e: DupEvent) => void): Promise<void> {
+  const ch = new Channel<DupEvent>();
+  ch.onmessage = onEvent;
+  return invoke("find_duplicates", { scanId, minSize, onEvent: ch });
+}
+
+export function cancelDuplicates(): Promise<void> {
+  return invoke("cancel_duplicates");
 }

@@ -1,0 +1,37 @@
+# 開発ツールのキャッシュのうち、公式な掃除コマンドが無いもの（コマンドがあるものは開発キャッシュ画面から実行する）
+
+[[rule]]
+id = "dev.gradle"
+category = "dev-cache"
+group = "Gradle"
+name = "Gradle のキャッシュ"
+risk = "safe"
+paths = ["%USERPROFILE%\\.gradle\\caches"]
+method = "delete-contents"
+requires_closed = ["java.exe", "studio64.exe", "idea64.exe"]
+regenerable = true
+explain = "依存ライブラリとビルドの途中結果。次回のビルドで再ダウンロードされる（遅くなる）"
+
+[[rule]]
+id = "dev.maven"
+category = "dev-cache"
+group = "Maven"
+name = "Maven のローカルリポジトリ"
+risk = "safe"
+paths = ["%USERPROFILE%\\.m2\\repository"]
+method = "delete-contents"
+requires_closed = ["java.exe", "idea64.exe"]
+regenerable = true
+explain = "ダウンロード済みの依存ライブラリ。次回のビルドで再ダウンロードされる（遅くなる）。自分で install したものも消えるので、必要なら作り直す"
+
+[[rule]]
+id = "dev.cargo-registry"
+category = "dev-cache"
+group = "Rust"
+name = "Cargo のダウンロード済みパッケージ"
+risk = "safe"
+paths = ["%USERPROFILE%\\.cargo\\registry\\cache", "%USERPROFILE%\\.cargo\\registry\\src"]
+method = "delete-contents"
+requires_closed = ["cargo.exe", "rust-analyzer.exe"]
+regenerable = true
+explain = "crates.io からダウンロードしたパッケージ。次回のビルドで再ダウンロードされる。インストール済みのツール（cargo install）には影響しない"
