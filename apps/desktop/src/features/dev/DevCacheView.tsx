@@ -55,15 +55,23 @@ function ToolList() {
               <button
                 type="button"
                 className="btn"
-                disabled={!tool.installed || run.isPending}
+                disabled={!tool.ready || run.isPending}
                 onClick={() => {
                   if (window.confirm(t("dev.runConfirm", { cmd: `${tool.exe} ${tool.args.join(" ")}` }))) run.mutate(tool.id);
                 }}
               >
-                {tool.installed ? t("dev.run") : t("dev.notInstalled")}
+                {!tool.installed ? t("dev.notInstalled") : tool.ready ? t("dev.run") : t("dev.notReady")}
               </button>
             </div>
             <p className="mt-1 text-xs">{tool.explain}</p>
+            {tool.installed && !tool.ready && (
+              <p className="mt-1 text-xs text-[var(--muted)]" data-testid="tool-not-ready">
+                {t("dev.notReadyHint")}{" "}
+                <button type="button" className="underline" onClick={() => void qc.invalidateQueries({ queryKey: ["devTools"] })}>
+                  {t("dev.recheck")}
+                </button>
+              </p>
+            )}
             {o && (
               <pre className="mt-2 max-h-40 overflow-auto rounded bg-[var(--bg)] p-2 text-[11px]" data-testid="tool-output">
                 {typeof o === "string" ? o : `${o.success ? "✓" : "✗"} ${o.timedOut ? t("dev.timedOut") : ""}\n${o.output}`}

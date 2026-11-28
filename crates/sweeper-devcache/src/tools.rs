@@ -21,7 +21,14 @@ pub struct Tool {
     pub explain: &'static str,
     /// 大きさを測るキャッシュの場所（%変数% 付き）。測れないものは空
     pub cache_paths: &'static [&'static str],
+    /// 実行の前提を確かめる読み取りだけのコマンド（例：Docker のエンジンが動いているか）。
+    /// 空なら確かめない。失敗したら掃除コマンドは実行しない
+    #[serde(skip)]
+    pub probe: &'static [&'static str],
 }
+
+/// Docker のエンジン（デーモン）に接続できるかを確かめる。サーバーの版を聞くだけで何も変えない。
+const DOCKER_PROBE: &[&str] = &["version", "--format", "{{.Server.Version}}"];
 
 /// 掃除コマンドの一覧（PLAN.md の表）。
 pub fn catalog() -> Vec<Tool> {
@@ -34,6 +41,7 @@ pub fn catalog() -> Vec<Tool> {
             risk: Risk::Safe,
             explain: "ダウンロード済みパッケージの保存。次に install するとき再ダウンロードされる",
             cache_paths: &["%LOCALAPPDATA%\\npm-cache"],
+            probe: &[],
         },
         Tool {
             id: "pnpm",
@@ -43,6 +51,7 @@ pub fn catalog() -> Vec<Tool> {
             risk: Risk::Safe,
             explain: "どのプロジェクトからも使われていないパッケージだけを消す。使っているものは残る",
             cache_paths: &["%LOCALAPPDATA%\\pnpm\\store"],
+            probe: &[],
         },
         Tool {
             id: "yarn",
@@ -52,6 +61,7 @@ pub fn catalog() -> Vec<Tool> {
             risk: Risk::Safe,
             explain: "ダウンロード済みパッケージの保存。次に install するとき再ダウンロードされる",
             cache_paths: &["%LOCALAPPDATA%\\Yarn\\Cache"],
+            probe: &[],
         },
         Tool {
             id: "pip",
@@ -61,6 +71,7 @@ pub fn catalog() -> Vec<Tool> {
             risk: Risk::Safe,
             explain: "ダウンロード済みのパッケージの保存。入っているパッケージには影響しない",
             cache_paths: &["%LOCALAPPDATA%\\pip\\Cache"],
+            probe: &[],
         },
         Tool {
             id: "uv",
@@ -70,6 +81,7 @@ pub fn catalog() -> Vec<Tool> {
             risk: Risk::Safe,
             explain: "ダウンロード済みのパッケージの保存。次に使うとき再ダウンロードされる",
             cache_paths: &["%LOCALAPPDATA%\\uv\\cache"],
+            probe: &[],
         },
         Tool {
             id: "conda",
@@ -79,6 +91,7 @@ pub fn catalog() -> Vec<Tool> {
             risk: Risk::Safe,
             explain: "使っていないパッケージとダウンロードの保存を消す。環境そのものは残る",
             cache_paths: &[],
+            probe: &[],
         },
         Tool {
             id: "nuget",
@@ -88,6 +101,7 @@ pub fn catalog() -> Vec<Tool> {
             risk: Risk::Safe,
             explain: "ダウンロード済みのパッケージ。次回のビルドで再ダウンロードされる（遅くなる）",
             cache_paths: &["%USERPROFILE%\\.nuget\\packages"],
+            probe: &[],
         },
         Tool {
             id: "go",
@@ -97,6 +111,7 @@ pub fn catalog() -> Vec<Tool> {
             risk: Risk::Safe,
             explain: "ビルドの途中結果。次回のビルドが遅くなるだけ",
             cache_paths: &["%LOCALAPPDATA%\\go-build"],
+            probe: &[],
         },
         Tool {
             id: "docker-builder",
@@ -106,6 +121,7 @@ pub fn catalog() -> Vec<Tool> {
             risk: Risk::Review,
             explain: "Docker のビルドの途中結果。次回のビルドが遅くなる。Docker Desktop が起動している必要がある",
             cache_paths: &[],
+            probe: DOCKER_PROBE,
         },
         Tool {
             id: "docker-images",
@@ -115,6 +131,7 @@ pub fn catalog() -> Vec<Tool> {
             risk: Risk::Review,
             explain: "どのコンテナにも使われていないイメージを全部消す。必要なら再ダウンロードが必要",
             cache_paths: &[],
+            probe: DOCKER_PROBE,
         },
     ]
 }
@@ -137,6 +154,14 @@ pub fn find_on_path(exe: &str) -> Option<PathBuf> {
         }
     }
     None
+}
+
+/// 実行の前提を確かめる（`probe` が空なら常に true）。読み取りだけのコマンドを短い時間切れで動かす。
+///
+/// Docker はエンジンが止まっていると、掃除コマンドが「パイプが見つからない」という
+/// 分かりにくいエラーで失敗する。先に確かめて、画面で理由を出せるようにする。
+pub fn probe_ok(program: &Path, probe: &[&str], timeout: Duration) -> bool {
+    probe.is_empty() || run(program, probe, timeout).success
 }
 
 /// 実行結果。
@@ -274,6 +299,22 @@ mod tests {
         let out = run(&cmd, &["/C", script], Duration::from_secs(60));
         assert!(!out.timed_out, "詰まって時間切れになった");
         assert!(out.output.contains("error-line-3000"));
+    }
+
+    #[test]
+    fn probe_checks_exit_code_and_docker_has_one() {
+        let cmd = find_on_path("cmd").unwrap();
+        let t = Duration::from_secs(10);
+        assert!(probe_ok(&cmd, &[], t), "probe なしは常に可");
+        assert!(probe_ok(&cmd, &["/C", "exit", "0"], t));
+        assert!(!probe_ok(&cmd, &["/C", "exit", "1"], t));
+        let c = catalog();
+        assert!(
+            c.iter()
+                .filter(|t| t.exe == "docker")
+                .all(|t| !t.probe.is_empty()),
+            "Docker はエンジンの確認が必要"
+        );
     }
 
     #[test]
