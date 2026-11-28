@@ -1,0 +1,43 @@
+@import "tailwindcss";
+
+/* 色はリスクの意味だけに使う（安全=緑、要確認=黄、システム=赤系）。それ以外は無彩色＋アクセント */
+@theme {
+  --color-risk-safe: oklch(0.62 0.15 150);
+  --color-risk-review: oklch(0.78 0.15 85);
+  --color-risk-system: oklch(0.6 0.19 25);
+  --font-sans: "Segoe UI Variable", "Segoe UI", "Yu Gothic UI", "Meiryo UI", system-ui, sans-serif;
+}
+
+:root {
+  color-scheme: light dark;
+  --bg: #f3f3f3;
+  --surface: #ffffff;
+  --text: #1b1b1b;
+  --muted: #5f5f5f;
+  --border: #e0e0e0;
+  --accent: AccentColor;
+}
+
+@media (prefers-color-scheme: dark) {
+  :root {
+    --bg: #202020;
+    --surface: #2b2b2b;
+    --text: #f0f0f0;
+    --muted: #a8a8a8;
+    --border: #3a3a3a;
+  }
+}
+
+html,
+body,
+#root {
+  height: 100%;
+}
+
+body {
+  margin: 0;
+  background: var(--bg);
+  color: var(--text);
+  font-family: var(--font-sans);
+  -webkit-font-smoothing: antialiased;
+}

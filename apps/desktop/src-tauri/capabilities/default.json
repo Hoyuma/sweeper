@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "default",
+  "description": "メインウィンドウの権限。ファイル系プラグインは使わず、Rust の command だけを公開する",
+  "windows": ["main"],
+  "permissions": ["core:default"]
+}
