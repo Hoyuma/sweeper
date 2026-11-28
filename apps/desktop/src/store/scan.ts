@@ -40,6 +40,8 @@ interface ScanStore {
   /** 容量の内訳で見ているドライブとノード */
   activeRoot: string | null;
   nodeId: number;
+  /** カテゴリ画面で開いているカテゴリ（null なら一覧） */
+  category: string | null;
   /** スキャン開始・完了で増える。クエリのキーに入れて古い応答を捨てる */
   generation: number;
   setView: (v: View) => void;
@@ -48,6 +50,7 @@ interface ScanStore {
   cancel: (root: string) => Promise<void>;
   open: (root: string, nodeId?: number) => void;
   goTo: (nodeId: number) => void;
+  openCategory: (id: string | null) => void;
 }
 
 export const useScanStore = create<ScanStore>((set, get) => ({
@@ -55,6 +58,7 @@ export const useScanStore = create<ScanStore>((set, get) => ({
   scans: {},
   activeRoot: null,
   nodeId: ROOT_NODE,
+  category: null,
   generation: 0,
   setView: (view) => set({ view }),
 
@@ -139,4 +143,5 @@ export const useScanStore = create<ScanStore>((set, get) => ({
 
   open: (root, nodeId = ROOT_NODE) => set({ activeRoot: root, nodeId, view: "explore" }),
   goTo: (nodeId) => set({ nodeId }),
+  openCategory: (category) => set({ category, view: "categories" }),
 }));

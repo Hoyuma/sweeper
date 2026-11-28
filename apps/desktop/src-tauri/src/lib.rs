@@ -1,12 +1,15 @@
 //! Tauri シェル。画面からの要求を受けて各クレートを呼ぶだけで、判断ロジックは持たない。
 
+mod category_commands;
 mod commands;
 mod error;
 mod index_store;
 mod logging;
 mod scan_commands;
+mod settings;
 
 use std::path::PathBuf;
+use std::sync::RwLock;
 
 use sweeper_core::env::{RunMode, data_dir};
 use tauri::Manager;
@@ -17,6 +20,8 @@ pub struct AppState {
     pub data_dir: PathBuf,
     pub log_dir: PathBuf,
     pub scans: scan_commands::ScanRegistry,
+    pub settings: RwLock<settings::Settings>,
+    pub guards: category_commands::GuardState,
 }
 
 pub fn run() {
@@ -27,6 +32,12 @@ pub fn run() {
     index_store::prepare_data_dir(&data_dir, mode);
     let _log_guard = logging::init(&log_dir);
     tracing::info!(?mode, data_dir = %data_dir.display(), "Sweeper を起動");
+    let user_settings = settings::load(&data_dir);
+    let guards = category_commands::GuardState::new(sweeper_guard::GuardSettings {
+        work_folders: user_settings.work_folders.clone(),
+        unprotected: user_settings.unprotected.clone(),
+        data_dir: Some(data_dir.clone()),
+    });
 
     tauri::Builder::default()
         // 二重起動したら既存のウィンドウを前に出す（必ず最初に登録する）
@@ -41,6 +52,8 @@ pub fn run() {
             data_dir,
             log_dir,
             scans: Default::default(),
+            settings: RwLock::new(user_settings),
+            guards,
         })
         .invoke_handler(tauri::generate_handler![
             commands::get_app_info,
@@ -54,6 +67,11 @@ pub fn run() {
             scan_commands::get_scan_volume,
             scan_commands::open_in_explorer,
             scan_commands::load_cached_scans,
+            category_commands::get_settings,
+            category_commands::save_settings,
+            category_commands::get_protections,
+            category_commands::check_protection,
+            category_commands::detect_categories,
         ])
         .run(tauri::generate_context!())
         .expect("Tauri アプリの実行に失敗しました");

@@ -1,0 +1,23 @@
+# サムネイル・アイコンのキャッシュ（エクスプローラーが掴んでいるので再起動時に消す）
+
+[[rule]]
+id = "shell.thumbcache"
+category = "thumbnails"
+name = "サムネイルのキャッシュ"
+risk = "safe"
+paths = ["%LOCALAPPDATA%\\Microsoft\\Windows\\Explorer\\thumbcache_*.db"]
+method = "delete-dir"
+regenerable = true
+reboot_ok = true
+explain = "エクスプローラーの縮小表示の保存。フォルダを開いたときに作り直される。エクスプローラーが使用中なので再起動時に消す"
+
+[[rule]]
+id = "shell.iconcache"
+category = "thumbnails"
+name = "アイコンのキャッシュ"
+risk = "safe"
+paths = ["%LOCALAPPDATA%\\Microsoft\\Windows\\Explorer\\iconcache_*.db"]
+method = "delete-dir"
+regenerable = true
+reboot_ok = true
+explain = "アイコン画像の保存。必要に応じて作り直される。アイコンの表示がおかしいときの直し方にもなる。再起動時に消す"

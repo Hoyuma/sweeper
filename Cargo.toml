@@ -3,8 +3,10 @@ resolver = "3"
 members = [
   "apps/desktop/src-tauri",
   "crates/sweeper-core",
+  "crates/sweeper-guard",
   "crates/sweeper-index",
   "crates/sweeper-journal",
+  "crates/sweeper-rules",
   "crates/sweeper-scan",
   "tests/fixtures",
 ]
@@ -20,6 +22,8 @@ publish = false
 sweeper-core = { path = "crates/sweeper-core" }
 sweeper-journal = { path = "crates/sweeper-journal" }
 sweeper-index = { path = "crates/sweeper-index" }
+sweeper-guard = { path = "crates/sweeper-guard" }
+sweeper-rules = { path = "crates/sweeper-rules" }
 sweeper-scan = { path = "crates/sweeper-scan" }
 sweeper-fixtures = { path = "tests/fixtures" }
 

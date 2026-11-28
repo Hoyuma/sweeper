@@ -1,6 +1,7 @@
 // Rust の command を型付きで呼ぶ薄い層。画面はファイルシステムに直接触らない。
 // 対象は ID（スキャン番号・ノード番号）で指定し、パスの解決は Rust 側で行う。
 import { Channel, invoke } from "@tauri-apps/api/core";
+import type { TFunction } from "i18next";
 
 export type RunMode = "elevated" | "limited";
 
@@ -166,4 +167,119 @@ export function extensionSummary(
 
 export function openInExplorer(scanId: number, nodeId: number): Promise<void> {
   return invoke("open_in_explorer", { scanId, nodeId });
+}
+
+// ---- 保護とカテゴリ（P2） ----
+
+export type Risk = "safe" | "review" | "system";
+
+export type ProtectKind =
+  | "volumeRoot"
+  | "system"
+  | "systemFile"
+  | "registryHive"
+  | "profile"
+  | "appData"
+  | "knownFolder"
+  | "syncRoot"
+  | "userFolder"
+  | "gitRepo";
+
+export interface Settings {
+  wizardDone: boolean;
+  workFolders: string[];
+  unprotected: string[];
+  quarantineDays: number;
+  includeOtherUsers: boolean;
+  quarantineSafeItems: boolean;
+}
+
+export interface Discovered {
+  path: string;
+  kind: ProtectKind;
+  source: string;
+}
+
+export type DenyReason =
+  | { type: "protected"; kind: ProtectKind; matched: string }
+  | { type: "invalidPath" }
+  | { type: "unavailable" }
+  | { type: "gitRepo"; repo: string };
+
+export interface CategorySummary {
+  id: string;
+  risk: Risk;
+  reclaimable: number;
+  items: number;
+  rules: number;
+}
+
+export interface RuleInfo {
+  id: string;
+  category: string;
+  name: string;
+  group: string | null;
+  risk: Risk;
+  explain: string;
+  requiresClosed: string[];
+  method: "deleteContents" | "deleteDir" | "quarantine" | "handler";
+  handler: string | null;
+  rebootOk: boolean;
+}
+
+export interface Item {
+  ruleId: string;
+  path: string;
+  isDir: boolean;
+  size: number;
+  alloc: number;
+  files: number;
+  viaHandler: boolean;
+  denied: DenyReason | null;
+  needsIndividualCheck: boolean;
+  selectedByDefault: boolean;
+  sizeUnknown: boolean;
+}
+
+export interface Detection {
+  id: number;
+  categories: CategorySummary[];
+  rules: RuleInfo[];
+  items: Item[];
+  warnings: string[];
+}
+
+export function getSettings(): Promise<Settings> {
+  return invoke<Settings>("get_settings");
+}
+
+export function saveSettings(settings: Settings): Promise<Settings> {
+  return invoke<Settings>("save_settings", { settings });
+}
+
+export function getProtections(): Promise<Discovered[]> {
+  return invoke<Discovered[]>("get_protections");
+}
+
+/** 保護に当たれば理由の文字列、当たらなければ null */
+export function checkProtection(path: string): Promise<string | null> {
+  return invoke<string | null>("check_protection", { path });
+}
+
+export function detectCategories(): Promise<Detection> {
+  return invoke<Detection>("detect_categories");
+}
+
+/** 拒否理由を人が読む文にする（Rust 側の DenyReason の serde 形式） */
+export function denyText(d: DenyReason, t: TFunction): string {
+  switch (d.type) {
+    case "protected":
+      return t("deny.protected", { what: t(`protect.${d.kind}`) });
+    case "gitRepo":
+      return t("deny.gitRepo");
+    case "unavailable":
+      return t("deny.unavailable");
+    default:
+      return t("deny.invalid");
+  }
 }

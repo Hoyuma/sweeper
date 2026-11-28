@@ -1,0 +1,97 @@
+# ブラウザのキャッシュ。Cookie・ログイン情報・Local Storage・IndexedDB は対象外（PLAN.md「リスク」）
+
+[[rule]]
+id = "browser.chrome.cache"
+category = "browser-cache"
+group = "Google Chrome"
+name = "Google Chrome のキャッシュ"
+risk = "safe"
+paths = [
+  "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\*\\Cache",
+  "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\*\\Code Cache",
+  "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\*\\GPUCache",
+]
+method = "delete-contents"
+requires_closed = ["chrome.exe"]
+regenerable = true
+explain = "次回起動時に自動で作り直される。初回のページ表示が少し遅くなるだけで、ログインやブックマークは消えない"
+
+[[rule]]
+id = "browser.edge.cache"
+category = "browser-cache"
+group = "Microsoft Edge"
+name = "Microsoft Edge のキャッシュ"
+risk = "safe"
+paths = [
+  "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\*\\Cache",
+  "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\*\\Code Cache",
+  "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\*\\GPUCache",
+]
+method = "delete-contents"
+requires_closed = ["msedge.exe"]
+regenerable = true
+explain = "次回起動時に自動で作り直される。初回のページ表示が少し遅くなるだけで、ログインやお気に入りは消えない"
+
+[[rule]]
+id = "browser.brave.cache"
+category = "browser-cache"
+group = "Brave"
+name = "Brave のキャッシュ"
+risk = "safe"
+paths = [
+  "%LOCALAPPDATA%\\BraveSoftware\\Brave-Browser\\User Data\\*\\Cache",
+  "%LOCALAPPDATA%\\BraveSoftware\\Brave-Browser\\User Data\\*\\Code Cache",
+  "%LOCALAPPDATA%\\BraveSoftware\\Brave-Browser\\User Data\\*\\GPUCache",
+]
+method = "delete-contents"
+requires_closed = ["brave.exe"]
+regenerable = true
+explain = "次回起動時に自動で作り直される。初回のページ表示が少し遅くなるだけで、ログインやブックマークは消えない"
+
+[[rule]]
+id = "browser.vivaldi.cache"
+category = "browser-cache"
+group = "Vivaldi"
+name = "Vivaldi のキャッシュ"
+risk = "safe"
+paths = [
+  "%LOCALAPPDATA%\\Vivaldi\\User Data\\*\\Cache",
+  "%LOCALAPPDATA%\\Vivaldi\\User Data\\*\\Code Cache",
+  "%LOCALAPPDATA%\\Vivaldi\\User Data\\*\\GPUCache",
+]
+method = "delete-contents"
+requires_closed = ["vivaldi.exe"]
+regenerable = true
+explain = "次回起動時に自動で作り直される。初回のページ表示が少し遅くなるだけで、ログインやブックマークは消えない"
+
+[[rule]]
+id = "browser.opera.cache"
+category = "browser-cache"
+group = "Opera"
+name = "Opera のキャッシュ"
+risk = "safe"
+paths = [
+  "%LOCALAPPDATA%\\Opera Software\\Opera Stable\\Cache",
+  "%LOCALAPPDATA%\\Opera Software\\Opera GX Stable\\Cache",
+  "%APPDATA%\\Opera Software\\Opera Stable\\Code Cache",
+  "%APPDATA%\\Opera Software\\Opera Stable\\GPUCache",
+]
+method = "delete-contents"
+requires_closed = ["opera.exe"]
+regenerable = true
+explain = "次回起動時に自動で作り直される。初回のページ表示が少し遅くなるだけで、ログインやブックマークは消えない"
+
+[[rule]]
+id = "browser.firefox.cache"
+category = "browser-cache"
+group = "Mozilla Firefox"
+name = "Firefox のキャッシュ"
+risk = "safe"
+paths = [
+  "%LOCALAPPDATA%\\Mozilla\\Firefox\\Profiles\\*\\cache2",
+  "%LOCALAPPDATA%\\Mozilla\\Firefox\\Profiles\\*\\startupCache",
+]
+method = "delete-contents"
+requires_closed = ["firefox.exe"]
+regenerable = true
+explain = "次回起動時に自動で作り直される。プロファイル本体（ブックマーク・パスワード）は Roaming 側にあり消えない"

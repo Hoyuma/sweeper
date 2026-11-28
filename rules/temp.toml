@@ -1,0 +1,25 @@
+# 一時ファイル（PLAN.md「初版に入れるカテゴリ」）
+
+[[rule]]
+id = "temp.user"
+category = "temp"
+name = "ユーザーの一時ファイル"
+risk = "safe"
+paths = ["%TEMP%"]
+method = "delete-contents"
+min_age_hours = 24
+regenerable = true
+reboot_ok = true
+explain = "アプリが作業中に置いた一時ファイル。24時間以上前のものだけを消すので、使用中の作業には影響しない。使用中のファイルは飛ばす"
+
+[[rule]]
+id = "temp.windows"
+category = "temp"
+name = "Windows の一時ファイル"
+risk = "safe"
+paths = ["%WINDIR%\\Temp"]
+scope = "machine"
+method = "handler:Temporary Files"
+min_age_hours = 168
+regenerable = true
+explain = "Windows やインストーラが置いた一時ファイル。Windows 標準のディスククリーンアップと同じ方法で、しばらく使われていないものだけを消す"

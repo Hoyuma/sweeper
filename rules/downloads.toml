@@ -1,0 +1,11 @@
+# ダウンロードの放置物（要確認・隔離）
+
+[[rule]]
+id = "downloads.old"
+category = "downloads"
+name = "ダウンロードの放置物（90 日以上前）"
+risk = "review"
+paths = ["%USERPROFILE%\\Downloads\\*"]
+method = "quarantine"
+min_age_hours = 2160
+explain = "90 日以上前にダウンロードしたもの。インストーラや一度見ただけの資料が多いが、大事なものが混ざることもあるので隔離（既定 7 日で完全削除、それまでは元に戻せる）"

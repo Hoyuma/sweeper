@@ -25,7 +25,8 @@
     "version": "バージョン {{version}}",
     "dataDir": "データの保存先",
     "logDir": "ログの保存先",
-    "noDrives": "スキャンできるドライブが見つかりません。"
+    "noDrives": "スキャンできるドライブが見つかりません。",
+    "categories": "回収できる容量"
   },
   "drive": {
     "used": "{{used}} 使用 / {{total}}",
@@ -86,5 +87,92 @@
   "common": {
     "loading": "読み込み中…",
     "comingSoon": "この画面は準備中です。"
+  },
+  "risk": {
+    "safe": "安全",
+    "review": "要確認",
+    "system": "システム"
+  },
+  "category": {
+    "temp": "一時ファイル",
+    "browser-cache": "ブラウザのキャッシュ",
+    "gpu-cache": "GPU・シェーダー",
+    "app-cache": "アプリのキャッシュ",
+    "thumbnails": "サムネイル・アイコン",
+    "crash-dumps": "クラッシュダンプ・エラー報告",
+    "windows-update": "Windows Update・配信最適化",
+    "component-store": "コンポーネントストア（WinSxS）",
+    "previous-windows": "以前の Windows",
+    "recycle-bin": "ごみ箱",
+    "downloads": "ダウンロードの放置物",
+    "uninstall-leftovers": "アンインストール残骸",
+    "old-large": "古くて大きいファイル",
+    "dev-cache": "開発キャッシュ"
+  },
+  "categories": {
+    "detecting": "検出中…",
+    "redetect": "再検出",
+    "total": "回収できる容量の合計",
+    "none": "消せるものは見つかりませんでした。",
+    "itemCount": "{{count}} 件",
+    "back": "カテゴリ一覧",
+    "requiresClosed": "実行前に終了が必要：{{apps}}",
+    "notFound": "このPCには見つかりませんでした。",
+    "sizeUnknown": "実行前に分析",
+    "viaHandler": "Windows 標準の方法で消す",
+    "individual": "大事な拡張子：1 件ずつ確認",
+    "selectable": "既定で選択",
+    "optIn": "選ぶと対象"
+  },
+  "method": {
+    "deleteContents": "中身を削除",
+    "deleteDir": "削除",
+    "quarantine": "隔離",
+    "handler": "公式手段"
+  },
+  "protect": {
+    "volumeRoot": "ドライブのルート",
+    "system": "システム",
+    "systemFile": "システムファイル",
+    "registryHive": "レジストリ",
+    "profile": "ユーザープロファイル",
+    "appData": "Sweeper のデータ",
+    "knownFolder": "個人フォルダ",
+    "syncRoot": "同期フォルダ",
+    "userFolder": "業務フォルダ",
+    "gitRepo": "Git リポジトリ"
+  },
+  "deny": {
+    "protected": "保護：{{what}}",
+    "gitRepo": "保護：Git リポジトリ",
+    "unavailable": "見つからない・開けない",
+    "invalid": "パスが不正"
+  },
+  "wizard": {
+    "title": "保護の設定",
+    "intro": "Sweeper は次のフォルダを自動で保護し、中身を消す対象にしません。",
+    "detected": "見つかった保護フォルダ",
+    "always": "Windows・Program Files・ユーザーのプロファイル・レジストリなどは設定にかかわらず常に保護されます。",
+    "next": "次へ",
+    "back": "戻る",
+    "workIntro": "仕事のファイルを置いているフォルダがあれば登録してください（外付けドライブや D ドライブなど）。後から設定でも変えられます。",
+    "finish": "完了"
+  },
+  "settings": {
+    "protection": "保護",
+    "workFolders": "業務フォルダ（保護する）",
+    "unprotected": "保護を外すフォルダ",
+    "unprotectedHint": "個人フォルダや同期フォルダの保護を外すときだけ使います。システムの保護は外せません。",
+    "testPath": "パスが保護されているか試す",
+    "test": "試す",
+    "notProtected": "保護されていません（ルールに一致すれば対象になります）",
+    "behavior": "動作",
+    "quarantineDays": "隔離してから完全に消すまでの日数",
+    "quarantineSafe": "安全なキャッシュも隔離する（既定は即削除）",
+    "otherUsers": "このPCの他のユーザーのキャッシュも対象にする（管理者のときのみ）",
+    "save": "保存",
+    "add": "追加",
+    "remove": "外す",
+    "invalidPath": "ドライブから始まるフォルダのパスを入力してください（例：D:\\Work）"
   }
 }

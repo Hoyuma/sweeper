@@ -1,0 +1,96 @@
+# アプリのキャッシュ（Electron 系など）。設定やログイン情報（Local Storage 等）は対象外
+
+[[rule]]
+id = "app.teams.classic"
+category = "app-cache"
+group = "Microsoft Teams"
+name = "Teams（従来版）のキャッシュ"
+risk = "safe"
+paths = [
+  "%APPDATA%\\Microsoft\\Teams\\Cache",
+  "%APPDATA%\\Microsoft\\Teams\\Code Cache",
+  "%APPDATA%\\Microsoft\\Teams\\GPUCache",
+  "%APPDATA%\\Microsoft\\Teams\\Service Worker\\CacheStorage",
+]
+method = "delete-contents"
+requires_closed = ["Teams.exe"]
+regenerable = true
+explain = "次回起動時に作り直される。起動が少し遅くなるだけで、チャットやサインイン情報は消えない"
+
+[[rule]]
+id = "app.discord"
+category = "app-cache"
+group = "Discord"
+name = "Discord のキャッシュ"
+risk = "safe"
+paths = [
+  "%APPDATA%\\discord\\Cache",
+  "%APPDATA%\\discord\\Code Cache",
+  "%APPDATA%\\discord\\GPUCache",
+]
+method = "delete-contents"
+requires_closed = ["Discord.exe"]
+regenerable = true
+explain = "次回起動時に作り直される。画像の再読み込みが一時的に増えるだけで、ログインは消えない"
+
+[[rule]]
+id = "app.slack"
+category = "app-cache"
+group = "Slack"
+name = "Slack のキャッシュ"
+risk = "safe"
+paths = [
+  "%APPDATA%\\Slack\\Cache",
+  "%APPDATA%\\Slack\\Code Cache",
+  "%APPDATA%\\Slack\\GPUCache",
+  "%APPDATA%\\Slack\\Service Worker\\CacheStorage",
+]
+method = "delete-contents"
+requires_closed = ["slack.exe"]
+regenerable = true
+explain = "次回起動時に作り直される。起動が少し遅くなるだけで、ワークスペースのサインインは消えない"
+
+[[rule]]
+id = "app.vscode"
+category = "app-cache"
+group = "Visual Studio Code"
+name = "VS Code のキャッシュ"
+risk = "safe"
+paths = [
+  "%APPDATA%\\Code\\Cache",
+  "%APPDATA%\\Code\\CachedData",
+  "%APPDATA%\\Code\\Code Cache",
+  "%APPDATA%\\Code\\GPUCache",
+  "%APPDATA%\\Code\\CachedExtensionVSIXs",
+]
+method = "delete-contents"
+requires_closed = ["Code.exe"]
+regenerable = true
+explain = "次回起動時に作り直される。設定・拡張機能・ワークスペースの状態は消えない"
+
+[[rule]]
+id = "app.spotify"
+category = "app-cache"
+group = "Spotify"
+name = "Spotify の再生キャッシュ"
+risk = "safe"
+paths = ["%LOCALAPPDATA%\\Spotify\\Data"]
+method = "delete-contents"
+requires_closed = ["Spotify.exe"]
+regenerable = true
+explain = "再生した曲の一時保存。消すと次に聴くとき再ダウンロードされる。オフライン用にダウンロードした曲は別の場所にあり消えない"
+
+[[rule]]
+id = "app.adobe.media"
+category = "app-cache"
+group = "Adobe"
+name = "Adobe のメディアキャッシュ"
+risk = "safe"
+paths = [
+  "%APPDATA%\\Adobe\\Common\\Media Cache Files",
+  "%APPDATA%\\Adobe\\Common\\Media Cache",
+]
+method = "delete-contents"
+requires_closed = ["Adobe Premiere Pro.exe", "AfterFX.exe", "Adobe Media Encoder.exe"]
+regenerable = true
+explain = "Premiere Pro などが素材を読むときに作る解析データ。消すと次にプロジェクトを開いたとき作り直される（その間は少し重い）"

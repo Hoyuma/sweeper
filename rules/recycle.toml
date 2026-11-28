@@ -1,0 +1,10 @@
+# ごみ箱（SHEmptyRecycleBin で空にする）
+
+[[rule]]
+id = "recycle.bin"
+category = "recycle-bin"
+name = "ごみ箱"
+risk = "review"
+paths = ["%SYSTEMDRIVE%\\$Recycle.Bin"]
+method = "handler:recycle-bin"
+explain = "ごみ箱の中身。空にすると元に戻せない。消した覚えのないものがないか、ごみ箱を開いて確認してから選ぶ"
