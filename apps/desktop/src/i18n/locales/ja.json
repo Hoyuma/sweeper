@@ -252,5 +252,65 @@
       "restored": "復元済み",
       "purged": "完全削除"
     }
+  },
+  "apps": {
+    "search": "名前・発行元で検索",
+    "sort": "並べ替え",
+    "sortBy": {
+      "size": "サイズ",
+      "name": "名前",
+      "lastUsed": "最終使用日",
+      "installDate": "インストール日"
+    },
+    "findLeftovers": "残骸を探す",
+    "export": "再インストール用リストを書き出す",
+    "exported": "書き出しました：{{path}}",
+    "uninstallSelected": "選んだ {{count}} 件をアンインストール",
+    "select": "{{name}} を選ぶ",
+    "col": {
+      "name": "名前",
+      "kind": "種類",
+      "size": "サイズ",
+      "installed": "インストール日",
+      "lastUsed": "最終使用日"
+    },
+    "kind": {
+      "msi": "MSI",
+      "inno": "Inno Setup",
+      "nsis": "NSIS",
+      "store": "Store",
+      "other": "その他"
+    },
+    "interactive": "画面の操作が必要",
+    "removeBroken": "一覧から除く",
+    "brokenConfirm": "「{{name}}」はアンインストーラが見つからない壊れた項目です。レジストリの項目を .reg に書き出してから一覧から除きます。よろしいですか？",
+    "brokenRemoved": "一覧から除きました。バックアップ：{{backup}}",
+    "confirmTitle": "{{count}} 件のアプリをアンインストールします",
+    "confirmNote": "実行前に復元ポイントを作ります（システムの保護が有効な場合）。1 件ずつ順番に実行します。",
+    "interactiveNote": "次のアプリはアンインストーラの画面が開くので、案内に従って操作してください：{{names}}",
+    "confirmOk": "アンインストールする",
+    "running": "実行中…",
+    "close": "閉じる",
+    "leftovers": "残骸の候補 {{count}} 件（消すときは隔離します）",
+    "addLeftovers": "選んだ残骸を片付けリストへ",
+    "leftoverLabel": "残骸（{{app}}）",
+    "confidence": {
+      "high": "一致：高",
+      "medium": "一致：中",
+      "low": "一致：低"
+    },
+    "point": {
+      "created": "復元ポイントを作りました",
+      "protectionOff": "システムの保護がオフのため復元ポイントを作れませんでした",
+      "failed": "復元ポイントを作れませんでした"
+    },
+    "result": {
+      "success": "アンインストールしました",
+      "rebootRequired": "アンインストールしました（再起動が必要）",
+      "alreadyRemoved": "すでに削除されていました",
+      "cancelled": "取り消されました",
+      "failed": "失敗しました（コード {{code}}）",
+      "timeout": "時間内に終わりませんでした"
+    }
   }
 }
