@@ -4,10 +4,16 @@
 
 自動更新は Tauri の更新用鍵（minisign）で署名したものだけを受け付ける。秘密鍵はリポジトリに入れない。
 
-1. 手元で鍵を作る（パスワードを付ける）
+1. 手元で鍵を作る（パスワードを付ける）。シェルによって環境変数の書き方が違うので注意
    ```powershell
-   pnpm tauri signer generate -w $env:USERPROFILE\.tauri\sweeper.key
+   # PowerShell
+   pnpm tauri signer generate -w "$env:USERPROFILE\.tauri\sweeper.key"
    ```
+   ```bat
+   :: コマンドプロンプト（cmd）。$env: は使えない
+   pnpm tauri signer generate -w %USERPROFILE%\.tauri\sweeper.key
+   ```
+   `sweeper.key`（秘密鍵）と `sweeper.key.pub`（公開鍵）ができる
 2. GitHub のリポジトリ設定に登録する
    - Secrets：`TAURI_SIGNING_PRIVATE_KEY`（秘密鍵ファイルの中身）、`TAURI_SIGNING_PRIVATE_KEY_PASSWORD`
    - Variables：`SWEEPER_UPDATER_PUBKEY`（公開鍵 `.pub` の中身）
