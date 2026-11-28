@@ -49,6 +49,7 @@ const settings: Settings = {
   quarantineDays: 7,
   includeOtherUsers: false,
   quarantineSafeItems: false,
+  allowSystemOnManaged: false,
 };
 
 const detection: Detection = {

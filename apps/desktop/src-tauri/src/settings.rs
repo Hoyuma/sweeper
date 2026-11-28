@@ -19,6 +19,8 @@ pub struct Settings {
     pub include_other_users: bool,
     /// 安全なキャッシュも隔離する（既定は即削除）
     pub quarantine_safe_items: bool,
+    /// 管理下 PC（ドメイン参加・MDM）でもシステム操作を許す（既定オフ）
+    pub allow_system_on_managed: bool,
 }
 
 impl Default for Settings {
@@ -30,6 +32,7 @@ impl Default for Settings {
             quarantine_days: 7,
             include_other_users: false,
             quarantine_safe_items: false,
+            allow_system_on_managed: false,
         }
     }
 }

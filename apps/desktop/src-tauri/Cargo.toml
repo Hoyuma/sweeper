@@ -29,7 +29,8 @@ sweeper-journal.workspace = true
 sweeper-uninstall.workspace = true
 sweeper-devcache.workspace = true
 sweeper-dupes.workspace = true
-windows = { workspace = true }
+windows = { workspace = true, features = ["Win32_NetworkManagement_NetManagement"] }
+winreg = "0.56"
 tauri = { version = "2.12", features = [] }
 tauri-plugin-single-instance = "2"
 serde.workspace = true

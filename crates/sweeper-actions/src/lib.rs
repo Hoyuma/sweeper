@@ -12,6 +12,7 @@ mod fsops;
 pub mod processes;
 pub mod quarantine;
 pub mod restore_point;
+pub mod system;
 
 use serde::Serialize;
 use sweeper_guard::{FileIdentity, Guard, GuardedPath};

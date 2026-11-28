@@ -192,6 +192,7 @@ export interface Settings {
   quarantineDays: number;
   includeOtherUsers: boolean;
   quarantineSafeItems: boolean;
+  allowSystemOnManaged: boolean;
 }
 
 export interface Discovered {
@@ -560,4 +561,63 @@ export function findDuplicates(scanId: number, minSize: number, onEvent: (e: Dup
 
 export function cancelDuplicates(): Promise<void> {
   return invoke("cancel_duplicates");
+}
+
+// ---- システム（P6） ----
+
+export type HibernateState = "off" | "reduced" | "full";
+
+export interface SystemStatus {
+  elevated: boolean;
+  managed: boolean;
+  systemOpsAllowed: boolean;
+  hibernate: HibernateState;
+  hiberfilBytes: number | null;
+  pagefileBytes: number | null;
+  searchIndexBytes: number | null;
+  shadowCopies: { id: string; volume: string; created: string }[];
+  virtualDisks: { path: string; owner: string; size: number }[];
+  handlers: string[];
+}
+
+export interface SystemAnalysis {
+  enabled: boolean | null;
+  componentStore: {
+    explorerSize: number | null;
+    actualSize: number | null;
+    reclaimablePackages: number | null;
+    cleanupRecommended: boolean | null;
+  } | null;
+}
+
+export type SystemAction =
+  | { kind: "cleanupHandlers"; names: string[] }
+  | { kind: "componentCleanup" }
+  | { kind: "emptyRecycleBin" }
+  | { kind: "setHibernate"; state: HibernateState }
+  | { kind: "setReservedStorage"; enabled: boolean }
+  | { kind: "deleteOldShadows" }
+  | { kind: "compactVhd"; path: string };
+
+export interface ActionResult {
+  restorePoint: PointResult | null;
+  success: boolean;
+  message: string;
+  undoEntry: number | null;
+}
+
+export function systemStatus(): Promise<SystemStatus> {
+  return invoke<SystemStatus>("system_status");
+}
+
+export function analyzeSystem(): Promise<SystemAnalysis> {
+  return invoke<SystemAnalysis>("analyze_system");
+}
+
+export function runSystemAction(action: SystemAction): Promise<ActionResult> {
+  return invoke<ActionResult>("run_system_action", { action });
+}
+
+export function undoSystemChange(entryId: number): Promise<void> {
+  return invoke("undo_system_change", { entryId });
 }

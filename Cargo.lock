@@ -3786,6 +3786,7 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "windows",
+ "winreg",
 ]
 
 [[package]]
@@ -3825,6 +3826,7 @@ dependencies = [
  "tracing-appender",
  "tracing-subscriber",
  "windows",
+ "winreg",
 ]
 
 [[package]]

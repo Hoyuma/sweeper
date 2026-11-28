@@ -7,8 +7,10 @@ mod dev_commands;
 mod error;
 mod index_store;
 mod logging;
+mod managed;
 mod scan_commands;
 mod settings;
+mod system_commands;
 mod uninstall_commands;
 
 use std::path::PathBuf;
@@ -116,6 +118,10 @@ pub fn run() {
             dev_commands::run_dev_tool,
             dev_commands::find_duplicates,
             dev_commands::cancel_duplicates,
+            system_commands::system_status,
+            system_commands::analyze_system,
+            system_commands::run_system_action,
+            system_commands::undo_system_change,
         ])
         .run(tauri::generate_context!())
         .expect("Tauri アプリの実行に失敗しました");

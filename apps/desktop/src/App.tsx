@@ -7,6 +7,7 @@ import { CategoryView } from "./features/categories/CategoryView";
 import { CleanupView } from "./features/cleanup/CleanupView";
 import { DevCacheView } from "./features/dev/DevCacheView";
 import { DuplicatesView } from "./features/duplicates/DuplicatesView";
+import { SystemView } from "./features/system/SystemView";
 import { HistoryView, QuarantineList } from "./features/history/HistoryView";
 import { DriveList } from "./features/scan/DriveList";
 import { ExploreView } from "./features/scan/ExploreView";
@@ -51,6 +52,7 @@ const IMPLEMENTED: View[] = [
   "apps",
   "duplicates",
   "devcache",
+  "system",
   "history",
   "settings",
 ];
@@ -117,6 +119,7 @@ function Shell() {
           {view === "apps" && <AppsView />}
           {view === "duplicates" && <DuplicatesView />}
           {view === "devcache" && <DevCacheView />}
+          {view === "system" && <SystemView />}
           {view === "history" && <HistoryView />}
           {view === "settings" && settings.data && <SettingsView settings={settings.data} />}
           {!IMPLEMENTED.includes(view) && (

@@ -7,6 +7,7 @@ import {
   operationEntries,
   purgeQuarantined,
   restoreQuarantined,
+  undoSystemChange,
 } from "../../lib/api";
 import { formatBytes } from "../../lib/format";
 
@@ -118,6 +119,17 @@ export function QuarantineList() {
 
 function OperationList() {
   const { t } = useTranslation();
+  const qc = useQueryClient();
+  const [undoMsg, setUndoMsg] = useState<string | null>(null);
+  const undo = useMutation({
+    mutationFn: undoSystemChange,
+    onSuccess: () => {
+      setUndoMsg(t("history.undone"));
+      void qc.invalidateQueries({ queryKey: ["operations"] });
+      void qc.invalidateQueries({ queryKey: ["systemStatus"] });
+    },
+    onError: (e) => setUndoMsg(String(e)),
+  });
   const ops = useQuery({ queryKey: ["operations"], queryFn: () => listOperations(100) });
   const [open, setOpen] = useState<string | null>(null);
   const entries = useQuery({
@@ -126,6 +138,12 @@ function OperationList() {
     enabled: open !== null,
   });
   return (
+    <>
+    {undoMsg && (
+      <p role="status" className="text-xs">
+        {undoMsg}
+      </p>
+    )}
     <ul className="space-y-1 text-sm" data-testid="operation-list">
       {(ops.data ?? []).map((o) => (
         <li key={o.id}>
@@ -145,6 +163,18 @@ function OperationList() {
                   <span className="w-20">{t(`history.result.${e.result}`)}</span>
                   <span className="min-w-0 flex-1 truncate font-mono">{e.target}</span>
                   {e.reason && <span className="text-[var(--muted)]">{e.reason}</span>}
+                  {e.method === "setting" && e.result === "done" && (
+                    <button
+                      type="button"
+                      className="btn text-xs"
+                      disabled={undo.isPending}
+                      onClick={() => {
+                        if (window.confirm(t("history.undoConfirm"))) undo.mutate(e.id);
+                      }}
+                    >
+                      {t("history.undo")}
+                    </button>
+                  )}
                 </li>
               ))}
             </ul>
@@ -152,5 +182,6 @@ function OperationList() {
         </li>
       ))}
     </ul>
+    </>
   );
 }

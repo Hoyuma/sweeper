@@ -79,6 +79,14 @@ export function SettingsView({ settings }: { settings: Settings }) {
           />
           {t("settings.otherUsers")}
         </label>
+        <label className="flex items-center gap-2 text-sm">
+          <input
+            type="checkbox"
+            checked={draft.allowSystemOnManaged}
+            onChange={(e) => setDraft({ ...draft, allowSystemOnManaged: e.target.checked })}
+          />
+          {t("settings.allowManaged")}
+        </label>
       </section>
 
       {save.error && <p role="alert">{t("error.generic", { message: String(save.error) })}</p>}
