@@ -395,9 +395,27 @@ fn recovery_resolves_pending_entries() {
         .add_entry(&op, &new(kept.to_str().unwrap(), Method::Delete))
         .unwrap();
 
-    assert_eq!(recover(&j, &store).unwrap(), 2);
+    // 3) フォルダの削除の途中で停止：フォルダは残っているが、中身が減っている可能性がある
+    let half = root.join("half");
+    fs::create_dir(&half).unwrap();
+    let e3 = j
+        .add_entry(
+            &op,
+            &sweeper_journal::NewEntry {
+                target_kind: sweeper_journal::TargetKind::Dir,
+                ..new(half.to_str().unwrap(), Method::Delete)
+            },
+        )
+        .unwrap();
+
+    assert_eq!(recover(&j, &store).unwrap(), 3);
     assert_eq!(j.entry(e1).unwrap().unwrap().result, EntryResult::Done);
-    assert_eq!(j.entry(e2).unwrap().unwrap().result, EntryResult::Skipped);
+    let r2 = j.entry(e2).unwrap().unwrap();
+    assert_eq!(r2.result, EntryResult::Skipped);
+    assert_eq!(r2.reason.as_deref(), Some("中断（処理前に停止）"));
+    let r3 = j.entry(e3).unwrap().unwrap();
+    assert_eq!(r3.result, EntryResult::Skipped);
+    assert!(r3.reason.unwrap().contains("一部は削除済みの可能性"));
     assert!(j.unfinished_operations().unwrap().is_empty());
 }
 

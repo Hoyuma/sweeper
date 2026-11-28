@@ -318,6 +318,11 @@ pub fn recover(
             ),
             // 隔離先に移っている＝隔離は完了していた
             (Method::Quarantine, false, true) => (EntryResult::Done, "中断後に確認：隔離済み"),
+            // フォルダの削除は中身から順に消すので、残っていても途中まで消えていることがある
+            (Method::Delete, true, _) if e.target_kind == TargetKind::Dir => (
+                EntryResult::Skipped,
+                "中断（フォルダの一部は削除済みの可能性あり。残りは元の場所にある）",
+            ),
             // 元の場所に残っている＝処理前に止まった
             (_, true, _) => (EntryResult::Skipped, "中断（処理前に停止）"),
             (Method::Quarantine, false, false) => (
