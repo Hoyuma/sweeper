@@ -46,8 +46,11 @@ export interface Totals {
 
 export type ScanState = "running" | "done" | "cancelled" | "failed";
 
+export type ScanMethod = "walk" | "mft";
+
 export interface Summary {
   state: ScanState;
+  method: ScanMethod;
   totals: Totals;
   errors: number;
   elapsedMs: number;
@@ -110,6 +113,19 @@ export function startScan(root: string, onEvent: (e: ScanEvent) => void): Promis
   const ch = new Channel<ScanEvent>();
   ch.onmessage = onEvent;
   return invoke<number>("start_scan", { root, onEvent: ch });
+}
+
+export interface CachedScan {
+  root: string;
+  scanId: number;
+  totals: Totals;
+  savedAt: number;
+  fresh: boolean;
+  unaccounted: number | null;
+}
+
+export function loadCachedScans(): Promise<CachedScan[]> {
+  return invoke<CachedScan[]>("load_cached_scans");
 }
 
 export function cancelScan(scanId: number): Promise<void> {

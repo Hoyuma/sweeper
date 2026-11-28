@@ -7,8 +7,10 @@ use std::time::Duration;
 
 use serde::Serialize;
 use sweeper_core::NormalizedPath;
-use sweeper_index::{Breadcrumb, ChildRow, ExtensionRow, NodeId, Page, SortKey};
-use sweeper_scan::{Progress, Scan, ScanState, Summary, VolumeInfo, list_volumes};
+use sweeper_core::env::RunMode;
+use sweeper_index::{Breadcrumb, ChildRow, ExtensionRow, IndexMeta, NodeId, Page, SortKey, Totals};
+use sweeper_scan::usn::{self, JournalState, Outcome};
+use sweeper_scan::{Progress, Scan, ScanMethod, ScanState, Summary, VolumeInfo, list_volumes};
 use tauri::State;
 use tauri::ipc::Channel;
 
@@ -55,6 +57,14 @@ impl ScanRegistry {
         map.insert(id, Entry { scan, volume });
         id
     }
+
+    /// 指定ルートのスキャン番号（あれば）。
+    fn find_root(&self, root: &NormalizedPath) -> Option<u32> {
+        let map = self.scans.lock().expect("ロック");
+        map.iter()
+            .find(|(_, e)| e.scan.index().read().expect("ロック").root_path() == root)
+            .map(|(id, _)| *id)
+    }
 }
 
 /// スキャン中に画面へ流すイベント。
@@ -90,18 +100,40 @@ pub fn start_scan(
         })?;
     let scan = Scan::new(root);
     let id = state.scans.insert(scan.clone(), Some(volume.clone()));
+    // MFT 直読みは管理者かつ NTFS のときだけ（失敗したら通常走査に切り替わる）
+    let prefer_mft = state.mode == RunMode::Elevated && volume.is_ntfs();
 
+    let data_dir = state.data_dir.clone();
+    let elevated = state.mode == RunMode::Elevated;
     std::thread::Builder::new()
         .name(format!("scan-{id}"))
-        .spawn(move || run_scan(&scan, Some(&volume), &on_event))
+        .spawn(move || {
+            // 走査中の変更も後で拾えるよう、ジャーナルの位置は走査の前に控える
+            let journal = if elevated {
+                usn::query_journal(scan.index().read().expect("ロック").root_path())
+                    .ok()
+                    .flatten()
+            } else {
+                None
+            };
+            let summary = run_scan(&scan, prefer_mft, Some(&volume), &on_event);
+            if summary.state == ScanState::Done {
+                save_index(&data_dir, &scan, volume.serial, journal);
+            }
+        })
         .map_err(|e| CommandError::Internal(e.to_string()))?;
     Ok(id)
 }
 
-fn run_scan(scan: &Arc<Scan>, volume: Option<&VolumeInfo>, ch: &Channel<ScanEvent>) {
+fn run_scan(
+    scan: &Arc<Scan>,
+    prefer_mft: bool,
+    volume: Option<&VolumeInfo>,
+    ch: &Channel<ScanEvent>,
+) -> Summary {
     let worker = {
         let scan = scan.clone();
-        std::thread::spawn(move || scan.run())
+        std::thread::spawn(move || scan.run_auto(prefer_mft))
     };
     // 100ms ごとに進捗を流す。画面が閉じて送れなくなったらキャンセルする
     while !worker.is_finished() {
@@ -112,6 +144,7 @@ fn run_scan(scan: &Arc<Scan>, volume: Option<&VolumeInfo>, ch: &Channel<ScanEven
     }
     let summary = worker.join().unwrap_or_else(|_| Summary {
         state: ScanState::Failed,
+        method: ScanMethod::Walk,
         totals: Default::default(),
         errors: 0,
         elapsed_ms: 0,
@@ -120,9 +153,93 @@ fn run_scan(scan: &Arc<Scan>, volume: Option<&VolumeInfo>, ch: &Channel<ScanEven
         .filter(|_| summary.state == ScanState::Done)
         .map(|v| v.used().saturating_sub(summary.totals.alloc));
     let _ = ch.send(ScanEvent::Finished {
-        summary,
+        summary: summary.clone(),
         unaccounted,
     });
+    summary
+}
+
+fn save_index(data_dir: &std::path::Path, scan: &Scan, serial: u32, journal: Option<JournalState>) {
+    let meta = IndexMeta {
+        volume_serial: serial,
+        journal_id: journal.map_or(0, |j| j.journal_id),
+        next_usn: journal.map_or(0, |j| j.next_usn),
+        saved_at: crate::index_store::now_ms(),
+    };
+    let ix = scan.index().read().expect("ロック");
+    if let Err(e) = crate::index_store::save(data_dir, &ix, &meta) {
+        tracing::warn!(error = %e, "インデックスを保存できなかった");
+    }
+}
+
+/// 保存済みの結果（起動直後に表示する）。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct CachedScan {
+    pub root: String,
+    pub scan_id: u32,
+    pub totals: Totals,
+    pub saved_at: i64,
+    /// USN で最新に追いついたか（false なら前回の結果のまま）
+    pub fresh: bool,
+    pub unaccounted: Option<u64>,
+}
+
+/// 保存済みのインデックスを読み込み、管理者なら USN の差分を当てて最新にする。
+#[tauri::command(async)]
+pub fn load_cached_scans(state: State<'_, AppState>) -> Vec<CachedScan> {
+    let mut out = Vec::new();
+    for v in list_volumes() {
+        let Ok(root) = NormalizedPath::new(&v.root) else {
+            continue;
+        };
+        if state.scans.find_root(&root).is_some() {
+            continue;
+        }
+        let Some((mut ix, meta)) = crate::index_store::load(&state.data_dir, v.serial) else {
+            continue;
+        };
+        if *ix.root_path() != root {
+            continue;
+        }
+        let mut fresh = false;
+        let mut saved_at = meta.saved_at;
+        if state.mode == RunMode::Elevated && meta.journal_id != 0 {
+            match usn::apply_changes(&mut ix, &meta) {
+                Ok(Outcome::Applied { changes, state: js }) => {
+                    tracing::info!(root = %root, changes, "USN の差分を適用した");
+                    fresh = true;
+                    saved_at = crate::index_store::now_ms();
+                    let new_meta = IndexMeta {
+                        journal_id: js.journal_id,
+                        next_usn: js.next_usn,
+                        saved_at,
+                        ..meta
+                    };
+                    if let Err(e) = crate::index_store::save(&state.data_dir, &ix, &new_meta) {
+                        tracing::warn!(error = %e, "インデックスを保存できなかった");
+                    }
+                }
+                Ok(Outcome::NeedsFullScan(reason)) => {
+                    tracing::info!(root = %root, reason, "差分更新できないので前回の結果を表示");
+                }
+                Err(e) => tracing::warn!(root = %root, error = %e, "USN を読めない"),
+            }
+        }
+        let totals = ix.totals();
+        let unaccounted = Some(v.used().saturating_sub(totals.alloc));
+        let scan = Scan::from_index(ix);
+        let scan_id = state.scans.insert(scan, Some(v.clone()));
+        out.push(CachedScan {
+            root: v.root.clone(),
+            scan_id,
+            totals,
+            saved_at,
+            fresh,
+            unaccounted,
+        });
+    }
+    out
 }
 
 #[tauri::command]
@@ -270,6 +387,7 @@ mod tests {
         let e = ScanEvent::Finished {
             summary: Summary {
                 state: ScanState::Done,
+                method: ScanMethod::Mft,
                 totals: Default::default(),
                 errors: 0,
                 elapsed_ms: 5,

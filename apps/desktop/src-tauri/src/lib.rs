@@ -2,6 +2,7 @@
 
 mod commands;
 mod error;
+mod index_store;
 mod logging;
 mod scan_commands;
 
@@ -23,6 +24,7 @@ pub fn run() {
     let mode = RunMode::detect().unwrap_or(RunMode::Limited);
     let data_dir = data_dir(mode).unwrap_or_else(|_| std::env::temp_dir().join("Sweeper"));
     let log_dir = data_dir.join("logs");
+    index_store::prepare_data_dir(&data_dir, mode);
     let _log_guard = logging::init(&log_dir);
     tracing::info!(?mode, data_dir = %data_dir.display(), "Sweeper を起動");
 
@@ -51,6 +53,7 @@ pub fn run() {
             scan_commands::extension_summary,
             scan_commands::get_scan_volume,
             scan_commands::open_in_explorer,
+            scan_commands::load_cached_scans,
         ])
         .run(tauri::generate_context!())
         .expect("Tauri アプリの実行に失敗しました");

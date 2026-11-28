@@ -7,8 +7,11 @@
 //!
 //! ファイルシステムには一切触れない（読み書きとも）。
 
+mod mutate;
+mod persist;
 mod query;
 
+pub use persist::{IndexMeta, PersistError};
 pub use query::{Breadcrumb, ChildRow, ExtensionRow, Page, SortKey, filetime_to_unix_ms};
 
 use serde::Serialize;
@@ -36,6 +39,8 @@ pub mod flags {
     pub const HARDLINK_DUP: u16 = 1 << 4;
     /// 意図的に中を読まなかったディレクトリ（開くとダウンロードが始まるクラウドフォルダ等）
     pub const SKIPPED: u16 = 1 << 5;
+    /// ツリーから外した（削除・移動前の残骸）。アリーナには残るが辿れない
+    pub const REMOVED: u16 = 1 << 6;
 }
 
 /// 1 ノード。ファイルなら自身の値、ディレクトリなら配下の合計を持つ。
@@ -70,6 +75,8 @@ pub struct Entry<'a> {
     pub alloc: u64,
     /// FILETIME
     pub modified: i64,
+    /// ファイル参照番号（NTFS の File ID。USN 差分の突き合わせに使う。不明なら 0）
+    pub frn: u64,
 }
 
 impl Entry<'_> {
@@ -95,6 +102,10 @@ pub struct Index {
     root_path: NormalizedPath,
     nodes: Vec<Node>,
     names: String,
+    /// ノードごとのファイル参照番号（nodes と同じ長さ）
+    frns: Vec<u64>,
+    /// frn → ノード（USN 差分の適用時に作る）
+    frn_map: Option<std::collections::HashMap<u64, Vec<NodeId>>>,
 }
 
 impl Index {
@@ -104,6 +115,8 @@ impl Index {
             root_path,
             nodes: Vec::new(),
             names: String::new(),
+            frns: vec![0],
+            frn_map: None,
         };
         index.nodes.push(Node {
             parent: NONE,
@@ -173,6 +186,10 @@ impl Index {
             modified: e.modified,
         });
         self.nodes[parent as usize].first_child = id;
+        self.frns.push(e.frn);
+        if let (Some(map), true) = (self.frn_map.as_mut(), e.frn != 0) {
+            map.entry(e.frn).or_default().push(id);
+        }
 
         // 祖先へ足し込む（ハードリンクの 2 本目は数えない）
         let mut cur = parent;
@@ -285,6 +302,7 @@ mod tests {
             size,
             alloc: size.div_ceil(4096) * 4096,
             modified: 0,
+            frn: 0,
         }
     }
 
@@ -295,6 +313,7 @@ mod tests {
             size: 0,
             alloc: 0,
             modified: 0,
+            frn: 0,
         }
     }
 
@@ -360,6 +379,7 @@ mod tests {
                 size: 5_000_000,
                 alloc: 0,
                 modified: 0,
+                frn: 0,
             },
         );
         let t = ix.totals();

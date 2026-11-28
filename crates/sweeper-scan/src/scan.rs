@@ -46,9 +46,20 @@ pub struct Progress {
 #[serde(rename_all = "camelCase")]
 pub struct Summary {
     pub state: ScanState,
+    pub method: ScanMethod,
     pub totals: Totals,
     pub errors: u32,
     pub elapsed_ms: u64,
+}
+
+/// 読み取り方式。
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ScanMethod {
+    /// 通常走査（ディレクトリ一覧）
+    Walk,
+    /// MFT 直読み
+    Mft,
 }
 
 /// スキャン 1 回分。
@@ -78,6 +89,17 @@ impl Scan {
             seen: Mutex::new(HashSet::new()),
             force_full: false,
         })
+    }
+
+    /// 保存済みのインデックスから作る（走査はしない）。
+    pub fn from_index(index: Index) -> Arc<Self> {
+        let t = index.totals();
+        let s = Self::new(index.root_path().clone());
+        *s.index.write().expect("ロック") = index;
+        s.files.store(u64::from(t.files), Ordering::Relaxed);
+        s.dirs.store(u64::from(t.dirs), Ordering::Relaxed);
+        s.bytes.store(t.alloc, Ordering::Relaxed);
+        s
     }
 
     #[cfg(test)]
@@ -111,7 +133,49 @@ impl Scan {
         }
     }
 
-    /// スキャンを実行する（呼び出したスレッドをブロックする）。
+    /// `prefer_mft` なら MFT 直読みを試し、失敗したら通常走査に切り替える。
+    pub fn run_auto(&self, prefer_mft: bool) -> Summary {
+        if !prefer_mft {
+            return self.run();
+        }
+        let root = self.index.read().expect("ロック").root_path().clone();
+        let progress = crate::mft::MftProgress {
+            records: &self.files,
+            cancel: &self.cancel,
+        };
+        match crate::mft::scan_volume(&root, &progress) {
+            Ok(built) => {
+                let totals = built.totals();
+                *self.index.write().expect("ロック") = built;
+                self.files.store(u64::from(totals.files), Ordering::Relaxed);
+                self.dirs.store(u64::from(totals.dirs), Ordering::Relaxed);
+                self.bytes.store(totals.alloc, Ordering::Relaxed);
+                let summary = Summary {
+                    state: ScanState::Done,
+                    method: ScanMethod::Mft,
+                    totals,
+                    errors: 0,
+                    elapsed_ms: elapsed_ms(self.started.elapsed()),
+                };
+                tracing::info!(?summary, root = %root, "MFT スキャン終了");
+                summary
+            }
+            Err(crate::mft::MftError::Cancelled) => Summary {
+                state: ScanState::Cancelled,
+                method: ScanMethod::Mft,
+                totals: Default::default(),
+                errors: 0,
+                elapsed_ms: elapsed_ms(self.started.elapsed()),
+            },
+            Err(e) => {
+                tracing::warn!(error = %e, root = %root, "MFT を読めないので通常走査に切り替える");
+                self.files.store(0, Ordering::Relaxed);
+                self.run()
+            }
+        }
+    }
+
+    /// 通常走査を実行する（呼び出したスレッドをブロックする）。
     pub fn run(&self) -> Summary {
         let root = self.index.read().expect("ロック").root_path().clone();
         let mode = if self.force_full {
@@ -136,6 +200,7 @@ impl Scan {
         let totals = self.index.read().expect("ロック").totals();
         let summary = Summary {
             state,
+            method: ScanMethod::Walk,
             totals,
             errors: self.errors.load(Ordering::Relaxed),
             elapsed_ms: elapsed_ms(self.started.elapsed()),
@@ -183,6 +248,7 @@ impl Scan {
                         size: e.size,
                         alloc: e.alloc,
                         modified: e.modified,
+                        frn: e.file_id as u64,
                     },
                 );
                 if e.is_dir() {

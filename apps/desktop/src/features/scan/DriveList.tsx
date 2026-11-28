@@ -1,12 +1,19 @@
 import { useQuery } from "@tanstack/react-query";
+import { useEffect } from "react";
 import { useTranslation } from "react-i18next";
-import { type VolumeInfo, getVolumes } from "../../lib/api";
+import { type VolumeInfo, getVolumes, loadCachedScans } from "../../lib/api";
 import { formatBytes, formatCount, formatDuration, percent } from "../../lib/format";
 import { type DriveScan, useScanStore } from "../../store/scan";
 
 export function DriveList() {
   const { t } = useTranslation();
   const { data, error, isPending } = useQuery({ queryKey: ["volumes"], queryFn: getVolumes });
+  const addCached = useScanStore((s) => s.addCached);
+  // 前回の結果を読み込む（管理者なら USN で最新に追いつく）
+  const cached = useQuery({ queryKey: ["cachedScans"], queryFn: loadCachedScans, staleTime: Infinity });
+  useEffect(() => {
+    if (cached.data) addCached(cached.data);
+  }, [cached.data, addCached]);
 
   if (isPending) return <p className="text-[var(--muted)]">{t("common.loading")}</p>;
   if (error) return <p role="alert">{t("error.generic", { message: String(error) })}</p>;
@@ -108,13 +115,24 @@ function ScanStatus({ scan }: { scan: DriveScan }) {
   if (s.state === "failed") return <p className="mt-2 text-sm">{t("drive.failed")}</p>;
   return (
     <div className="mt-2 space-y-0.5 text-sm">
-      <p>
-        {t("drive.done", {
-          files: formatCount(s.totals.files),
-          bytes: formatBytes(s.totals.alloc),
-          elapsed: formatDuration(s.elapsedMs),
-        })}
-      </p>
+      {scan.cached ? (
+        <p>
+          {t(scan.cached.fresh ? "drive.cachedFresh" : "drive.cachedStale", {
+            files: formatCount(s.totals.files),
+            bytes: formatBytes(s.totals.alloc),
+            date: new Date(scan.cached.savedAt).toLocaleString("ja-JP"),
+          })}
+        </p>
+      ) : (
+        <p>
+          {t("drive.done", {
+            files: formatCount(s.totals.files),
+            bytes: formatBytes(s.totals.alloc),
+            elapsed: formatDuration(s.elapsedMs),
+          })}
+          <span className="ml-1 text-xs text-[var(--muted)]">（{t(`drive.method.${s.method}`)}）</span>
+        </p>
+      )}
       {scan.unaccounted != null && (
         <p className="text-xs text-[var(--muted)]">
           {t("drive.unaccounted", { bytes: formatBytes(scan.unaccounted) })}

@@ -37,3 +37,6 @@ custom-protocol = ["tauri/custom-protocol"]
 
 [lints]
 workspace = true
+
+[dev-dependencies]
+tempfile.workspace = true

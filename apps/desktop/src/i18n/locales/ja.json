@@ -43,7 +43,13 @@
     "failed": "スキャンに失敗しました",
     "errors": "読めないフォルダ {{count}} 件",
     "unaccounted": "未計上（システム・読めない領域）{{bytes}}",
-    "usage": "使用量"
+    "usage": "使用量",
+    "cachedFresh": "{{files}} 件・{{bytes}}（変更を反映済み・{{date}}）",
+    "cachedStale": "{{files}} 件・{{bytes}}（前回の結果・{{date}}。最新にするには再スキャン）",
+    "method": {
+      "walk": "通常走査",
+      "mft": "MFT 直読み"
+    }
   },
   "explore": {
     "pickDrive": "ホームでドライブをスキャンしてください。",

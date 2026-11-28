@@ -3710,6 +3710,7 @@ dependencies = [
  "proptest",
  "serde",
  "serde_json",
+ "tempfile",
  "thiserror 2.0.21",
  "windows",
 ]
@@ -3726,6 +3727,7 @@ dependencies = [
  "tauri",
  "tauri-build",
  "tauri-plugin-single-instance",
+ "tempfile",
  "thiserror 2.0.21",
  "tracing",
  "tracing-appender",
@@ -3749,6 +3751,7 @@ dependencies = [
  "serde",
  "serde_json",
  "sweeper-core",
+ "thiserror 2.0.21",
 ]
 
 [[package]]

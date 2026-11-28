@@ -3,6 +3,7 @@ import { create } from "zustand";
 import {
   type Progress,
   ROOT_NODE,
+  type CachedScan,
   type ScanEvent,
   type Summary,
   cancelScan,
@@ -17,6 +18,8 @@ export interface DriveScan {
   summary: Summary | null;
   unaccounted: number | null;
   error: string | null;
+  /** 保存済みの結果から読み込んだもの（fresh=false なら前回の結果のまま） */
+  cached?: { savedAt: number; fresh: boolean };
 }
 
 export type View =
@@ -41,6 +44,7 @@ interface ScanStore {
   generation: number;
   setView: (v: View) => void;
   start: (root: string) => Promise<void>;
+  addCached: (list: CachedScan[]) => void;
   cancel: (root: string) => Promise<void>;
   open: (root: string, nodeId?: number) => void;
   goTo: (nodeId: number) => void;
@@ -108,6 +112,25 @@ export const useScanStore = create<ScanStore>((set, get) => ({
       patch({ running: false, error: String(e) });
     }
   },
+
+  addCached: (list) =>
+    set((s) => {
+      const scans = { ...s.scans };
+      for (const c of list) {
+        if (scans[c.root]) continue;
+        scans[c.root] = {
+          scanId: c.scanId,
+          root: c.root,
+          running: false,
+          progress: null,
+          summary: { state: "done", method: "mft", totals: c.totals, errors: 0, elapsedMs: 0 },
+          unaccounted: c.unaccounted,
+          error: null,
+          cached: { savedAt: c.savedAt, fresh: c.fresh },
+        };
+      }
+      return { scans, generation: s.generation + 1 };
+    }),
 
   cancel: async (root) => {
     const scan = get().scans[root];

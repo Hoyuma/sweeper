@@ -51,6 +51,7 @@ describe("App", () => {
     mockIPC((cmd) => {
       if (cmd === "get_app_info") return info("elevated");
       if (cmd === "get_volumes") return [volume];
+      if (cmd === "load_cached_scans") return [];
     });
     render(<App />);
     expect(await screen.findByTestId("mode-badge")).toHaveTextContent("管理者として実行中");
@@ -116,6 +117,8 @@ describe("App", () => {
             : { items: [row(3, "me", 2000)], total: 1, offset: 0 };
         case "extension_summary":
           return [{ ext: "sys", files: 1, size: 1000, alloc: 1000 }];
+        case "load_cached_scans":
+          return [];
         case "open_in_explorer":
           return null;
       }
@@ -140,6 +143,7 @@ describe("App", () => {
         totals: { size: 3000, alloc: 3000, cloud: 0, files: 11, dirs: 1 },
         errors: 0,
         elapsedMs: 1200,
+        method: "mft",
       },
       unaccounted: 4096,
     });
