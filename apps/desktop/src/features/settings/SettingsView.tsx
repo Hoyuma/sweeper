@@ -48,6 +48,13 @@ export function SettingsView({ settings }: { settings: Settings }) {
           testId="settings-unprotected"
         />
         <p className="text-xs text-[var(--muted)]">{t("settings.unprotectedHint")}</p>
+        <FolderListEditor
+          label={t("settings.dupAllowed")}
+          folders={draft.dupAllowedFolders}
+          onChange={(dupAllowedFolders) => setDraft({ ...draft, dupAllowedFolders })}
+          testId="settings-dup-allowed"
+        />
+        <p className="text-xs text-[var(--muted)]">{t("settings.dupAllowedHint")}</p>
         <ProtectionTester />
       </section>
 

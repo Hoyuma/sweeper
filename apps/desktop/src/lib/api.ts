@@ -189,6 +189,8 @@ export interface Settings {
   wizardDone: boolean;
   workFolders: string[];
   unprotected: string[];
+  /** 重複ファイルに限って削除（隔離）を許可するフォルダ（ADR-0010） */
+  dupAllowedFolders: string[];
   quarantineDays: number;
   includeOtherUsers: boolean;
   quarantineSafeItems: boolean;
@@ -533,7 +535,10 @@ export interface ToolOutput {
 export interface DupFile {
   path: string;
   modified: number | null;
+  /** 保護フォルダの中で、消せない */
   protected: boolean;
+  /** 保護フォルダの中だが、重複の削除を許可したフォルダなので消せる */
+  allowed: boolean;
   inDownloads: boolean;
 }
 
@@ -568,6 +573,17 @@ export function findDuplicates(scanId: number, minSize: number, onEvent: (e: Dup
 
 export function cancelDuplicates(): Promise<void> {
   return invoke("cancel_duplicates");
+}
+
+export interface AllowDupFolderResult {
+  settings: Settings;
+  /** 保護の状態を付け直した重複グループ */
+  groups: DupGroup[];
+}
+
+/** 重複の削除を許可するフォルダを足す（設定の読み・足し・保存は Rust 側でまとめて行う）。 */
+export function allowDupFolder(folder: string): Promise<AllowDupFolderResult> {
+  return invoke<AllowDupFolderResult>("allow_dup_folder", { folder });
 }
 
 // ---- システム（P6） ----

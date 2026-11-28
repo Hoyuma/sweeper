@@ -253,6 +253,7 @@ pub fn find_duplicates(
                 downloads: known_folder(&FOLDERID_Downloads)
                     .ok()
                     .and_then(|p| sweeper_core::NormalizedPath::new(&p.to_string_lossy()).ok()),
+                allowed: st.settings.read().expect("ロック").dup_allowed(),
             };
             let worker = {
                 let counters = counters.clone();
@@ -279,6 +280,50 @@ pub fn cancel_duplicates(state: State<'_, AppState>) {
     state.dev.counters.cancel.store(true, Ordering::Relaxed);
 }
 
+/// 重複の削除を許可するフォルダを 1 つ足した結果。
+#[derive(Debug, Clone, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct AllowDupFolderResult {
+    pub settings: crate::settings::Settings,
+    /// 保護の状態を付け直した重複グループ
+    pub groups: Vec<DupGroup>,
+}
+
+/// 重複の削除を許可するフォルダを足す（ADR-0010）。設定の読み・足し・保存を書き込みロックの中で行うので、
+/// 続けて許可しても前の許可が消えない（レビュー指摘）。保護の状態はガードの重複用の判定で付け直す。
+#[tauri::command]
+pub fn allow_dup_folder(
+    state: State<'_, AppState>,
+    folder: String,
+) -> Result<AllowDupFolderResult, CommandError> {
+    let settings = {
+        let mut cur = state.settings.write().expect("ロック");
+        let mut next = cur.clone();
+        next.dup_allowed_folders.push(folder.clone());
+        let next = next.sanitized();
+        if !next
+            .dup_allowed_folders
+            .iter()
+            .any(|f| f.eq_ignore_ascii_case(&folder))
+        {
+            return Err(CommandError::Internal(format!(
+                "このフォルダは許可できません（ドライブ直下や不正なパス）: {folder}"
+            )));
+        }
+        crate::settings::save(&state.data_dir, &next)
+            .map_err(|e| CommandError::Internal(e.to_string()))?;
+        *cur = next.clone();
+        next
+    };
+    let guard = state.guards.guard.read().expect("ロック").clone();
+    let groups = {
+        let mut groups = state.dev.groups.write().expect("ロック");
+        sweeper_dupes::refresh_allowed(&mut groups, &guard, &settings.dup_allowed());
+        groups.clone()
+    };
+    Ok(AllowDupFolderResult { settings, groups })
+}
+
 fn internal(e: impl std::fmt::Display) -> CommandError {
     CommandError::Internal(e.to_string())
 }
@@ -299,12 +344,14 @@ mod tests {
                     path: r"C:\a".into(),
                     modified: None,
                     protected: false,
+                    allowed: false,
                     in_downloads: false,
                 },
                 sweeper_dupes::DupFile {
                     path: r"C:\b".into(),
                     modified: None,
                     protected: false,
+                    allowed: false,
                     in_downloads: false,
                 },
             ],

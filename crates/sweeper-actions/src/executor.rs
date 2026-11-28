@@ -42,6 +42,26 @@ pub struct PlanItem {
     /// どのルール（または手動）から来たか
     #[serde(default)]
     pub source: String,
+    /// 重複ファイルの削除を許可したフォルダのうち、この項目が入っているもの（ADR-0010）。
+    /// 計画時に許可されたものだけを持ち、実行直前の再検証も同じ条件で行う。隔離のときだけ効く
+    #[serde(default)]
+    pub dup_allowed: Vec<String>,
+}
+
+impl PlanItem {
+    /// 実行直前の再検証。重複の許可は隔離のときだけ使う（完全削除には効かせない）。
+    fn recheck(&self, guard: &Guard) -> Verdict {
+        let allowed: Vec<sweeper_core::NormalizedPath> =
+            if matches!(self.action, Action::Quarantine) {
+                self.dup_allowed
+                    .iter()
+                    .filter_map(|s| sweeper_core::NormalizedPath::new(s).ok())
+                    .collect()
+            } else {
+                Vec::new()
+            };
+        guard.check_duplicate(&self.path, &allowed)
+    }
 }
 
 /// 1 件の結果。
@@ -210,7 +230,7 @@ fn run_one(
         return skip(Skip::AppRunning { apps });
     }
     // 実行直前の再検証：ガードをもう一度通し、同一性を比べる
-    let g = match guard.check(&item.path) {
+    let g = match item.recheck(guard) {
         Verdict::Allow(g) => g,
         Verdict::Deny(r) => {
             return skip(Skip::Denied {

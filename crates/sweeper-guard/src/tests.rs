@@ -82,6 +82,61 @@ fn denies_personal_folders_work_folders_and_profiles() {
 }
 
 #[test]
+fn duplicate_check_allows_default_protection_only_inside_allowed_folders() {
+    let (_d, out, g) = fixture_guard();
+    let docs = n(&out.join(r"Users\Alice\Documents"));
+    let work = n(&out.join("Work"));
+    let allowed = [docs, work];
+    let pdf = out.join(r"Users\Alice\Documents\契約書.pdf");
+    let xlsx = out.join(r"Work\proj\plan.xlsx");
+    for p in [&pdf, &xlsx] {
+        let p = p.to_str().unwrap();
+        assert!(g.check_duplicate(p, &allowed).allowed(), "{p}");
+        // 通常の判定は変わらない
+        assert!(!g.check(p).allowed(), "{p}");
+        // 許可が無ければ重複でも拒否
+        assert!(!g.check_duplicate(p, &[]).allowed(), "{p}");
+    }
+    // 許可フォルダの外の既定保護・絶対保護・Git リポジトリは拒否のまま
+    let profile_allowed = [n(&out.join(r"Users\Alice"))];
+    for (p, kind) in [
+        (r"Users\Alice\Desktop", "KnownFolder"),
+        (r"Users\Alice\source\webapp\src\main.ts", "GitRepo"),
+    ] {
+        let v = g.check_duplicate(out.join(p).to_str().unwrap(), &allowed);
+        assert_eq!(deny_kind(&v).as_deref(), Some(kind), "{p}");
+    }
+    let v = g.check_duplicate(out.join(r"Users\Alice").to_str().unwrap(), &profile_allowed);
+    assert_eq!(deny_kind(&v).as_deref(), Some("Profile"));
+    let v = g.check_duplicate(
+        out.join(r"Users\Alice\source\webapp\src\main.ts")
+            .to_str()
+            .unwrap(),
+        &profile_allowed,
+    );
+    assert_eq!(deny_kind(&v).as_deref(), Some("GitRepo"));
+}
+
+#[test]
+fn duplicate_check_ignores_volume_roots_and_junction_escapes() {
+    let (_d, out, g) = fixture_guard();
+    let pdf = out.join(r"Users\Alice\Documents\契約書.pdf");
+    let root = NormalizedPath::new(&pdf.to_str().unwrap()[..3]).unwrap();
+    assert!(root.parent().is_none());
+    assert!(
+        !g.check_duplicate(pdf.to_str().unwrap(), &[root]).allowed(),
+        "ドライブ直下の許可は無視する"
+    );
+    // ジャンクションのある場所を許可しても、実体が許可フォルダの外（ドキュメント）なら拒否
+    let local = [n(&out.join(r"Users\Alice\AppData\Local"))];
+    let via = out.join(r"Users\Alice\AppData\Local\DocsJunction\契約書.pdf");
+    assert_eq!(
+        deny_kind(&g.check_duplicate(via.to_str().unwrap(), &local)).as_deref(),
+        Some("KnownFolder")
+    );
+}
+
+#[test]
 fn git_dev_caches_that_are_ignored_are_allowed() {
     let (_d, out, g) = fixture_guard();
     for p in [

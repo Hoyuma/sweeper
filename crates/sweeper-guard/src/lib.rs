@@ -134,23 +134,53 @@ impl Guard {
 
     /// 実ファイルに対する判定。削除・移動の前に必ずこれを通す。
     pub fn check(&self, input: &str) -> Verdict {
-        match self.check_inner(input) {
+        match self.check_inner(input, &[]) {
             Ok(g) => Verdict::Allow(g),
             Err(r) => Verdict::Deny(r),
         }
     }
 
-    fn check_inner(&self, input: &str) -> Result<GuardedPath, DenyReason> {
+    /// 重複ファイルを消すときの判定（ADR-0010）。[`Guard::check`] と同じ手順だが、
+    /// ユーザーが「重複の削除を許可」したフォルダ（`allowed`）の中では既定保護（個人フォルダ・
+    /// 同期フォルダ・業務フォルダ）だけを通す。絶対保護・Git リポジトリ・リンクの扱いは変わらない。
+    /// ドライブ直下の許可は無視する（ドライブ全体を許すことになるため）。
+    /// 「必ず 1 つ残す」は呼び出し側（`sweeper_dupes::validate_selection`）で確かめる。
+    pub fn check_duplicate(&self, input: &str, allowed: &[NormalizedPath]) -> Verdict {
+        match self.check_inner(input, allowed) {
+            Ok(g) => Verdict::Allow(g),
+            Err(r) => Verdict::Deny(r),
+        }
+    }
+
+    /// 字句の判定。`allowed` の中なら既定保護は通す（絶対保護は通さない）。
+    fn check_lexical_in(
+        &self,
+        p: &NormalizedPath,
+        allowed: &[NormalizedPath],
+    ) -> Result<(), DenyReason> {
+        match self.set.check(p) {
+            Some(prot) if !prot.kind.is_absolute() && dup_allowed(p, allowed) => Ok(()),
+            Some(prot) => Err(DenyReason::Protected(prot)),
+            None => Ok(()),
+        }
+    }
+
+    fn check_inner(
+        &self,
+        input: &str,
+        allowed: &[NormalizedPath],
+    ) -> Result<GuardedPath, DenyReason> {
         let lexical =
             NormalizedPath::new(input).map_err(|e| DenyReason::InvalidPath(e.to_string()))?;
-        self.check_lexical(&lexical)?;
+        self.check_lexical_in(&lexical, allowed)?;
 
         let handle =
             open_no_follow(&lexical).map_err(|e| DenyReason::Unavailable(e.to_string()))?;
         let final_path = final_path(&handle)
             .and_then(|s| NormalizedPath::new(&s).ok())
             .ok_or_else(|| DenyReason::Unavailable(lexical.as_str().to_owned()))?;
-        self.check_lexical(&final_path)?;
+        // 実体パスでも判定する（ジャンクション越しに許可フォルダの外へ出ていれば既定保護が効く）
+        self.check_lexical_in(&final_path, allowed)?;
         let identity = identity(&handle)
             .ok_or_else(|| DenyReason::Unavailable(final_path.as_str().to_owned()))?;
         drop(handle);
@@ -172,6 +202,13 @@ impl Guard {
             needs_individual_check,
         })
     }
+}
+
+/// 重複の削除を許可したフォルダの中か。ドライブ直下の許可は数えない。
+pub fn dup_allowed(p: &NormalizedPath, allowed: &[NormalizedPath]) -> bool {
+    allowed
+        .iter()
+        .any(|a| a.parent().is_some() && p.starts_with(a))
 }
 
 /// ドロップで閉じるハンドル。
