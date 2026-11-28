@@ -30,7 +30,7 @@ const plan: PlanView = {
 
 beforeEach(() => {
   useCart.setState({ items: {} });
-  useCleanupRun.setState({ phase: { kind: "list" }, closing: false });
+  useCleanupRun.setState({ phase: { kind: "list" }, planKeys: [], closing: false });
 });
 
 describe("片付けリスト", () => {
@@ -136,6 +136,54 @@ describe("片付けリスト（画面の移動）", () => {
     wrap(<CleanupView />);
     expect(screen.getByTestId("run-summary")).toHaveTextContent("空いた容量 2.0 KB");
     expect(executes).toBe(1);
+  });
+
+  it("確認中に別の画面でリストを変えたら、古い計画では実行させない", async () => {
+    const entry: CartEntry = { kind: "rule", ruleId: "temp.user", path: plan.items[0]?.path ?? "" };
+    useCart.getState().add([{ key: "k1", entry, label: "ユーザーの一時ファイル", path: entry.path, alloc: 2048 }]);
+    const calls: string[] = [];
+    mockIPC((cmd) => {
+      calls.push(cmd);
+      if (cmd === "build_plan") return plan;
+      if (cmd === "cleanup_running") return false;
+    });
+    const first = wrap(<CleanupView />);
+    fireEvent.click(screen.getByRole("button", { name: "確認する" }));
+    await screen.findByTestId("plan-review");
+    first.unmount();
+    // カテゴリの画面で外した
+    useCart.getState().remove("k1");
+    wrap(<CleanupView />);
+    expect(screen.queryByTestId("plan-review")).toBeNull();
+    expect(screen.getByText("片付けリストは空です。カテゴリや容量の内訳から追加してください。")).toBeInTheDocument();
+    expect(calls).not.toContain("execute_plan");
+  });
+
+  it("実行中に足した項目は、完了しても片付けリストに残る", async () => {
+    const entry: CartEntry = { kind: "rule", ruleId: "temp.user", path: plan.items[0]?.path ?? "" };
+    useCart.getState().add([{ key: "k1", entry, label: "ユーザーの一時ファイル", path: entry.path, alloc: 2048 }]);
+    let ch: { onmessage: (e: RunEvent) => void } | undefined;
+    mockIPC((cmd, args) => {
+      if (cmd === "build_plan") return plan;
+      if (cmd === "execute_plan") {
+        ch = (args as { onEvent: { onmessage: (e: RunEvent) => void } }).onEvent;
+        return null;
+      }
+      if (cmd === "cleanup_running") return false;
+    });
+    wrap(<CleanupView />);
+    fireEvent.click(screen.getByRole("button", { name: "確認する" }));
+    fireEvent.click(within(await screen.findByTestId("plan-review")).getByRole("button", { name: "実行する" }));
+    await waitFor(() => expect(ch).toBeDefined());
+    const later: CartEntry = { kind: "dev", path: "C:\src\app\node_modules" };
+    useCart.getState().add([{ key: "k2", entry: later, label: "node_modules", path: later.path, alloc: 1024 }]);
+    // 実行中の表示は変わらない
+    expect(screen.getByText("実行中… 0 / 2")).toBeInTheDocument();
+    ch?.onmessage({
+      kind: "finished",
+      summary: { operationId: "op", done: 1, quarantined: 0, scheduled: 0, skipped: 0, failed: 0, freed: 2048, quarantinedBytes: 0 },
+    });
+    await waitFor(() => expect(Object.keys(useCart.getState().items)).toEqual(["k2"]));
   });
 
   it("状態を失っても、裏で実行中なら新しく実行させない", async () => {

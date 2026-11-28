@@ -25,7 +25,7 @@ export function CleanupView() {
   });
   const busyElsewhere = bgRunning.data === true;
 
-  const plan = () => void useCleanupRun.getState().plan(items.map((i) => i.entry));
+  const plan = () => void useCleanupRun.getState().plan(items);
   const run = (p: PlanView) =>
     void useCleanupRun.getState().run(p, () => {
       // 数字を更新する（再スキャンはしない。インデックスは Rust 側で更新済み）
