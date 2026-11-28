@@ -189,10 +189,10 @@ pub fn apply_changes(index: &mut Index, since: &IndexMeta) -> Result<Outcome, Us
         index.set_frn(ROOT, frn);
     }
     let n = changes.len();
-    for c in changes {
-        if let Err(reason) = apply_one(index, &root_dir, &c) {
-            return Ok(Outcome::NeedsFullScan(reason));
-        }
+    if let Err(reason) =
+        apply_in_dependency_order(changes, |c, last| apply_one(index, &root_dir, c, last))
+    {
+        return Ok(Outcome::NeedsFullScan(reason));
     }
     Ok(Outcome::Applied {
         changes: n,
@@ -200,20 +200,64 @@ pub fn apply_changes(index: &mut Index, since: &IndexMeta) -> Result<Outcome, Us
     })
 }
 
-fn apply_one(index: &mut Index, vol_hint: &Owned, c: &Change) -> Result<(), &'static str> {
+/// 1 件の適用結果。
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+enum Applied {
+    Done,
+    /// 親がまだインデックスに無い（後の変更で作られるかもしれない）
+    ParentMissing,
+}
+
+/// 親が後から作られる変更（新しいフォルダへの移動など）を後回しにしながら、進まなくなるまで繰り返す。
+/// 最後まで親が見つからないものは `last = true` でもう一度呼ぶ（スキャン範囲の外として扱う）。
+fn apply_in_dependency_order(
+    mut pending: Vec<Change>,
+    mut apply: impl FnMut(&Change, bool) -> Result<Applied, &'static str>,
+) -> Result<(), &'static str> {
+    loop {
+        let mut deferred = Vec::new();
+        let mut progressed = false;
+        for c in pending {
+            match apply(&c, false)? {
+                Applied::Done => progressed = true,
+                Applied::ParentMissing => deferred.push(c),
+            }
+        }
+        if deferred.is_empty() {
+            return Ok(());
+        }
+        if !progressed {
+            for c in &deferred {
+                apply(c, true)?;
+            }
+            return Ok(());
+        }
+        pending = deferred;
+    }
+}
+
+fn apply_one(
+    index: &mut Index,
+    vol_hint: &Owned,
+    c: &Change,
+    last: bool,
+) -> Result<Applied, &'static str> {
     let existing = index.nodes_by_frn(c.frn);
     if c.deleted {
         for id in existing {
             index.remove(id);
         }
-        return Ok(());
+        return Ok(Applied::Done);
     }
     let Some(&parent) = index.nodes_by_frn(c.parent).first() else {
+        if !last {
+            return Ok(Applied::ParentMissing);
+        }
         // スキャン範囲の外へ出た（または外のまま）
         for id in existing {
             index.remove(id);
         }
-        return Ok(());
+        return Ok(Applied::Done);
     };
     let is_dir = c.attributes & ATTR_DIRECTORY != 0;
     let stat = if is_dir {
@@ -226,7 +270,7 @@ fn apply_one(index: &mut Index, vol_hint: &Owned, c: &Change) -> Result<(), &'st
         for id in existing {
             index.remove(id);
         }
-        return Ok(());
+        return Ok(Applied::Done);
     }
     if let Some(s) = &stat
         && s.links > 1
@@ -264,7 +308,7 @@ fn apply_one(index: &mut Index, vol_hint: &Owned, c: &Change) -> Result<(), &'st
             },
         );
     }
-    Ok(())
+    Ok(Applied::Done)
 }
 
 /// `start` から `now.next_usn` まで読む。一周して読めない部分があれば `None`。
@@ -475,6 +519,33 @@ mod tests {
         assert!(v[0].reasons & USN_REASON_FILE_CREATE != 0);
         assert!(!v[0].deleted);
         assert!(v[2].deleted);
+    }
+
+    #[test]
+    fn dependent_changes_are_applied_after_their_parent() {
+        // ファイル 2 が先に現れ、あとから作られるフォルダ 3 に入る（レビュー指摘のケース）
+        let changes = collapse([
+            rec(2, 1, USN_REASON_RENAME_NEW_NAME, "a.txt"),
+            rec(3, 1, USN_REASON_FILE_CREATE, "new"),
+            rec(2, 3, USN_REASON_RENAME_NEW_NAME, "a.txt"),
+            rec(9, 77, USN_REASON_FILE_CREATE, "outside"),
+        ]);
+        let mut known: std::collections::HashSet<u64> = [1].into();
+        let mut log = Vec::new();
+        apply_in_dependency_order(changes, |c, last| {
+            if known.contains(&c.parent) {
+                known.insert(c.frn);
+                log.push((c.frn, false));
+                Ok(Applied::Done)
+            } else if last {
+                log.push((c.frn, true));
+                Ok(Applied::Done)
+            } else {
+                Ok(Applied::ParentMissing)
+            }
+        })
+        .unwrap();
+        assert_eq!(log, vec![(3, false), (2, false), (9, true)]);
     }
 
     #[test]

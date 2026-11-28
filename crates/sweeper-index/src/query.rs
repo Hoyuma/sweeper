@@ -154,11 +154,10 @@ impl Index {
                 offset: 0,
             };
         }
-        // 子は親より後ろにあるので、under 以降だけ走査すれば足りる
-        let mut hits: Vec<NodeId> = (under as usize + 1..self.nodes.len())
-            .map(|i| i as NodeId)
+        // 差分更新で移動したノードは親より前の番号のことがあるので、番号の範囲ではなく部分木を辿る
+        let mut hits: Vec<NodeId> = self
+            .descendants(under)
             .filter(|&i| self.name(i).to_lowercase().contains(&needle))
-            .filter(|&i| self.is_descendant(i, under))
             .collect();
         hits.sort_by_key(|&i| std::cmp::Reverse(self.nodes[i as usize].alloc));
         let total = hits.len();
@@ -167,6 +166,20 @@ impl Index {
             total,
             offset: 0,
         }
+    }
+
+    /// `under` の子孫（自身を除く）を深さ優先で列挙する。外したノードは辿らない。
+    pub fn descendants(&self, under: NodeId) -> impl Iterator<Item = NodeId> + '_ {
+        let mut stack: Vec<NodeId> = if self.contains(under) {
+            self.children(under).collect()
+        } else {
+            Vec::new()
+        };
+        std::iter::from_fn(move || {
+            let id = stack.pop()?;
+            stack.extend(self.children(id));
+            Some(id)
+        })
     }
 
     /// `id` が `ancestor` の子孫（自身を除く）か。
@@ -188,10 +201,9 @@ impl Index {
         if !self.contains(under) {
             return Vec::new();
         }
-        for i in under as usize + 1..self.nodes.len() {
-            let id = i as NodeId;
-            let n = &self.nodes[i];
-            if n.flags & (flags::DIR | flags::HARDLINK_DUP) != 0 || !self.is_descendant(id, under) {
+        for id in self.descendants(under) {
+            let n = &self.nodes[id as usize];
+            if n.flags & (flags::DIR | flags::HARDLINK_DUP) != 0 {
                 continue;
             }
             let name = self.name(id);

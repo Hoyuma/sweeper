@@ -281,6 +281,12 @@ mod tests {
         assert_eq!(ix.totals_of(b).size, 100);
         assert_eq!(ix.totals().size, 150);
         assert_eq!(ix.path(f).as_str(), r"C:\b\moved.bin");
+        // 番号の大きいフォルダへ移したノードも、検索と拡張子集計に出る（レビュー指摘）
+        let late = ix.add(ROOT, &entry("late", true, 0, 30));
+        assert!(late > f);
+        assert!(ix.move_node(f, late, "moved.bin"));
+        assert_eq!(ix.search(late, "moved", 10).total, 1);
+        assert_eq!(ix.extension_summary(late, 10)[0].files, 1);
         // 自分の配下へは動かせない
         assert!(!ix.move_node(a, a, "x"));
         let sub = ix.add(a, &entry("sub", true, 0, 20));
@@ -288,7 +294,7 @@ mod tests {
         // 同じ親で改名
         assert!(ix.move_node(a, ROOT, "renamed"));
         assert_eq!(ix.path(a).as_str(), r"C:\renamed");
-        assert_eq!(ix.totals().dirs, 3);
+        assert_eq!(ix.totals().dirs, 4);
     }
 
     #[test]

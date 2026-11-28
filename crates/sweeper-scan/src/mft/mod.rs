@@ -169,7 +169,20 @@ fn read_all_records(
             done_bytes += want as u64;
         }
     }
+    // $MFT が断片化してデータランが拡張レコードに続いていると、レコード 0 だけでは全体を読めない。
+    // 欠けたまま成功にせず、呼び出し側に通常走査へ切り替えさせる（レビュー指摘）
+    check_coverage(done_bytes, valid, rec_size as u64)?;
     Ok(parts)
+}
+
+/// 読めた量が MFT の有効長に足りているか（端数のレコード 1 件分未満は許す）。
+fn check_coverage(done: u64, valid: u64, rec_size: u64) -> Result<(), MftError> {
+    if done + rec_size <= valid {
+        return Err(MftError::Format(
+            "$MFT のデータランが有効長に足りない（拡張レコードに続きがある）",
+        ));
+    }
+    Ok(())
 }
 
 /// レコードの断片からツリーを組む（純粋関数。テスト対象）。
@@ -362,6 +375,16 @@ mod tests {
         assert_ne!(ix.flags(j) & flags::LINK, 0);
         assert_eq!(ix.children(j).count(), 0);
         assert_eq!(ix.totals().files, 0);
+    }
+
+    #[test]
+    fn incomplete_runlist_is_an_error() {
+        assert!(check_coverage(4096 * 100, 4096 * 100, 1024).is_ok());
+        assert!(check_coverage(4096 * 100, 4096 * 100 + 512, 1024).is_ok());
+        assert!(matches!(
+            check_coverage(4096 * 50, 4096 * 100, 1024),
+            Err(MftError::Format(_))
+        ));
     }
 
     #[test]

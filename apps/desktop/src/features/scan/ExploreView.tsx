@@ -1,4 +1,4 @@
-import { keepPreviousData, useQuery } from "@tanstack/react-query";
+import { keepPreviousData, useInfiniteQuery, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
 import {
@@ -26,7 +26,6 @@ export function ExploreView() {
   const generation = useScanStore((s) => s.generation);
   const [sort, setSort] = useState<SortKey>("alloc");
   const [desc, setDesc] = useState(true);
-  const [limit, setLimit] = useState(PAGE);
   const [selected, setSelected] = useState<number | null>(null);
   const [query, setQuery] = useState("");
 
@@ -42,9 +41,14 @@ export function ExploreView() {
     refetchInterval,
     placeholderData: keepPreviousData,
   });
-  const children = useQuery({
-    queryKey: ["children", scanId, nodeId, sort, desc, limit, generation],
-    queryFn: () => listChildren({ scanId, nodeId, sort, desc, offset: 0, limit }),
+  // 「さらに表示」は次のオフセットのページを足していく（1 ページの上限は Rust 側で 5000）
+  const children = useInfiniteQuery({
+    queryKey: ["children", scanId, nodeId, sort, desc, generation],
+    queryFn: ({ pageParam }) =>
+      listChildren({ scanId, nodeId, sort, desc, offset: pageParam, limit: PAGE }),
+    initialPageParam: 0,
+    getNextPageParam: (last) =>
+      last.offset + last.items.length < last.total ? last.offset + last.items.length : undefined,
     enabled: ready && !query,
     refetchInterval,
     placeholderData: keepPreviousData,
@@ -67,7 +71,6 @@ export function ExploreView() {
   const navigate = (id: number) => {
     goTo(id);
     setSelected(null);
-    setLimit(PAGE);
     setQuery("");
   };
   const open = (row: ChildRow) => {
@@ -88,8 +91,10 @@ export function ExploreView() {
   const reveal = (row: ChildRow) => void openInExplorer(scanId, row.id);
 
   const searching = query.trim().length > 0;
-  const rows = searching ? (search.data?.items ?? []) : (children.data?.items ?? []);
-  const total = searching ? (search.data?.total ?? 0) : (children.data?.total ?? 0);
+  const childRows = children.data?.pages.flatMap((p) => p.items) ?? [];
+  const childTotal = children.data?.pages[0]?.total ?? 0;
+  const rows = searching ? (search.data?.items ?? []) : childRows;
+  const total = searching ? (search.data?.total ?? 0) : childTotal;
   const parentAlloc = node.data?.row.alloc ?? 0;
 
   return (
@@ -149,7 +154,8 @@ export function ExploreView() {
               <button
                 type="button"
                 className="btn m-2"
-                onClick={() => setLimit((l) => l + PAGE)}
+                disabled={children.isFetchingNextPage}
+                onClick={() => void children.fetchNextPage()}
               >
                 {t("explore.more", { count: total - rows.length })}
               </button>
