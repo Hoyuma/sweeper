@@ -506,8 +506,11 @@ mod tests {
     }
 
     #[test]
-    fn seek_penalty_query_does_not_fail_on_system_drive() {
-        // 結果は環境次第（SSD なら false）。呼び出しが成功すること
-        assert!(has_seek_penalty('C').is_some());
+    fn seek_penalty_query_is_safe_and_reports_unknown_as_none() {
+        // C: の結果は環境次第（SSD なら Some(false)）。CI の仮想ディスクは問い合わせに答えず None のこともある
+        // （呼び出し元は None を「分からない」として扱う）。落ちずに返ってくること
+        let _ = has_seek_penalty('C');
+        // 開けないボリュームは None
+        assert_eq!(has_seek_penalty('?'), None);
     }
 }
