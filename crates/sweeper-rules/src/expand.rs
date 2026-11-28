@@ -81,13 +81,15 @@ pub fn other_profiles(users_dir: &Path, current: &Path) -> Vec<PathBuf> {
 
 /// ワイルドカード付きのパスを、実在するパスの一覧に展開する。
 pub fn expand(pattern: &str) -> Vec<PathBuf> {
-    let mut comps = pattern.split('\\').filter(|c| !c.is_empty());
-    let Some(first) = comps.next() else {
+    let comps: Vec<&str> = pattern.split('\\').filter(|c| !c.is_empty()).collect();
+    let Some((first, rest)) = comps.split_first() else {
         return Vec::new();
     };
     // ドライブ（C:）から始まる
     let mut current = vec![PathBuf::from(format!(r"{first}\"))];
-    for comp in comps {
+    for (i, &comp) in rest.iter().enumerate() {
+        // 最後の要素かどうかは位置で決める（同じ文字の要素が途中にあっても取り違えない）
+        let is_last = i + 1 == rest.len();
         let mut next = Vec::new();
         for base in &current {
             if comp.contains(['*', '?']) {
@@ -119,8 +121,7 @@ pub fn expand(pattern: &str) -> Vec<PathBuf> {
             .collect();
         if intermediate.len() != current.len() {
             // リンクは最後の要素でだけ許す（中を辿らない）。途中なら落とす
-            let last = pattern.split('\\').next_back() == Some(comp);
-            if !last {
+            if !is_last {
                 current = intermediate;
             }
         }
@@ -222,5 +223,10 @@ mod tests {
             ]
         );
         assert!(expand(&format!(r"{}\nope\*", root.display())).is_empty());
+        // 途中の * と最後の * が同じ文字でも、途中のジャンクションは辿らない（レビュー指摘）
+        fs::write(root.join("secret").join("Cache").join("x.bin"), b"x").unwrap();
+        fs::write(root.join(r"User Data\Default\Cache\a.bin"), b"a").unwrap();
+        let got = expand(&format!(r"{}\User Data\*\Cache\*", root.display()));
+        assert_eq!(got, vec![root.join(r"User Data\Default\Cache\a.bin")]);
     }
 }

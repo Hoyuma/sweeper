@@ -95,6 +95,8 @@ mod tests {
         let before = ids.len();
         ids.dedup();
         assert_eq!(before, ids.len(), "ID が重複している");
+        // 他ユーザーにも広げられるキャッシュがある（設定「他のユーザーも対象」が効く。レビュー指摘）
+        assert!(rules.iter().filter(|r| r.scope == Scope::AllUsers).count() >= 10);
         // Windows フォルダ配下を指すルールは公式手段だけ（ガードの絶対保護と整合）
         for r in &rules {
             if r.paths

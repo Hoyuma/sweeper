@@ -111,11 +111,18 @@ pub fn detect_rule(rule: &Rule, guard: &Guard, var_sets: &[Vars]) -> Vec<Item> {
                 if m.files == 0 && m.alloc == 0 {
                     continue;
                 }
+                let mut alloc = m.alloc;
                 let (denied, needs_check) = if via_handler {
                     (None, false)
                 } else {
                     match guard.check(&path.to_string_lossy()) {
-                        Verdict::Allow(g) => (None, g.needs_individual_check()),
+                        Verdict::Allow(g) => {
+                            // 1 ファイルの割当は、ハンドルから取った実測値（圧縮・スパースでも正しい）
+                            if !m.is_dir && m.files > 0 {
+                                alloc = g.identity().alloc;
+                            }
+                            (None, g.needs_individual_check())
+                        }
                         Verdict::Deny(r) => (Some(r), false),
                     }
                 };
@@ -129,7 +136,7 @@ pub fn detect_rule(rule: &Rule, guard: &Guard, var_sets: &[Vars]) -> Vec<Item> {
                         .map_or_else(|_| path.display().to_string(), |n| n.as_str().to_owned()),
                     is_dir: m.is_dir,
                     size: m.size,
-                    alloc: m.alloc,
+                    alloc,
                     files: m.files,
                     via_handler,
                     denied,

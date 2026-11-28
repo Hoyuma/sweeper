@@ -1,4 +1,4 @@
-# ブラウザのキャッシュ。Cookie・ログイン情報・Local Storage・IndexedDB は対象外（PLAN.md「リスク」）
+# ブラウザのキャッシュ（scope = all-users：設定で「他のユーザーも対象」にしたときだけ他のプロファイルも見る）。Cookie・ログイン情報・Local Storage・IndexedDB は対象外（PLAN.md「リスク」）
 
 [[rule]]
 id = "browser.chrome.cache"
@@ -11,6 +11,7 @@ paths = [
   "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\*\\Code Cache",
   "%LOCALAPPDATA%\\Google\\Chrome\\User Data\\*\\GPUCache",
 ]
+scope = "all-users"
 method = "delete-contents"
 requires_closed = ["chrome.exe"]
 regenerable = true
@@ -27,6 +28,7 @@ paths = [
   "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\*\\Code Cache",
   "%LOCALAPPDATA%\\Microsoft\\Edge\\User Data\\*\\GPUCache",
 ]
+scope = "all-users"
 method = "delete-contents"
 requires_closed = ["msedge.exe"]
 regenerable = true
@@ -43,6 +45,7 @@ paths = [
   "%LOCALAPPDATA%\\BraveSoftware\\Brave-Browser\\User Data\\*\\Code Cache",
   "%LOCALAPPDATA%\\BraveSoftware\\Brave-Browser\\User Data\\*\\GPUCache",
 ]
+scope = "all-users"
 method = "delete-contents"
 requires_closed = ["brave.exe"]
 regenerable = true
@@ -59,6 +62,7 @@ paths = [
   "%LOCALAPPDATA%\\Vivaldi\\User Data\\*\\Code Cache",
   "%LOCALAPPDATA%\\Vivaldi\\User Data\\*\\GPUCache",
 ]
+scope = "all-users"
 method = "delete-contents"
 requires_closed = ["vivaldi.exe"]
 regenerable = true
@@ -76,6 +80,7 @@ paths = [
   "%APPDATA%\\Opera Software\\Opera Stable\\Code Cache",
   "%APPDATA%\\Opera Software\\Opera Stable\\GPUCache",
 ]
+scope = "all-users"
 method = "delete-contents"
 requires_closed = ["opera.exe"]
 regenerable = true
@@ -91,6 +96,7 @@ paths = [
   "%LOCALAPPDATA%\\Mozilla\\Firefox\\Profiles\\*\\cache2",
   "%LOCALAPPDATA%\\Mozilla\\Firefox\\Profiles\\*\\startupCache",
 ]
+scope = "all-users"
 method = "delete-contents"
 requires_closed = ["firefox.exe"]
 regenerable = true

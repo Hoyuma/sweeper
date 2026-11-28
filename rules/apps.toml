@@ -12,6 +12,7 @@ paths = [
   "%APPDATA%\\Microsoft\\Teams\\GPUCache",
   "%APPDATA%\\Microsoft\\Teams\\Service Worker\\CacheStorage",
 ]
+scope = "all-users"
 method = "delete-contents"
 requires_closed = ["Teams.exe"]
 regenerable = true
@@ -28,6 +29,7 @@ paths = [
   "%APPDATA%\\discord\\Code Cache",
   "%APPDATA%\\discord\\GPUCache",
 ]
+scope = "all-users"
 method = "delete-contents"
 requires_closed = ["Discord.exe"]
 regenerable = true
@@ -45,6 +47,7 @@ paths = [
   "%APPDATA%\\Slack\\GPUCache",
   "%APPDATA%\\Slack\\Service Worker\\CacheStorage",
 ]
+scope = "all-users"
 method = "delete-contents"
 requires_closed = ["slack.exe"]
 regenerable = true
@@ -63,6 +66,7 @@ paths = [
   "%APPDATA%\\Code\\GPUCache",
   "%APPDATA%\\Code\\CachedExtensionVSIXs",
 ]
+scope = "all-users"
 method = "delete-contents"
 requires_closed = ["Code.exe"]
 regenerable = true
@@ -75,6 +79,7 @@ group = "Spotify"
 name = "Spotify の再生キャッシュ"
 risk = "safe"
 paths = ["%LOCALAPPDATA%\\Spotify\\Data"]
+scope = "all-users"
 method = "delete-contents"
 requires_closed = ["Spotify.exe"]
 regenerable = true
@@ -90,6 +95,7 @@ paths = [
   "%APPDATA%\\Adobe\\Common\\Media Cache Files",
   "%APPDATA%\\Adobe\\Common\\Media Cache",
 ]
+scope = "all-users"
 method = "delete-contents"
 requires_closed = ["Adobe Premiere Pro.exe", "AfterFX.exe", "Adobe Media Encoder.exe"]
 regenerable = true
