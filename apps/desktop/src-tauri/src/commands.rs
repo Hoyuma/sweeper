@@ -40,6 +40,7 @@ mod tests {
             mode: RunMode::Limited,
             data_dir: PathBuf::from(r"C:\Users\x\AppData\Local\Sweeper"),
             log_dir: PathBuf::from(r"C:\Users\x\AppData\Local\Sweeper\logs"),
+            scans: Default::default(),
         };
         let json = serde_json::to_value(app_info(&state)).unwrap();
         // フロントエンドの AppInfo 型（src/lib/api.ts）と一致させる

@@ -1,7 +1,9 @@
 //! Tauri シェル。画面からの要求を受けて各クレートを呼ぶだけで、判断ロジックは持たない。
 
 mod commands;
+mod error;
 mod logging;
+mod scan_commands;
 
 use std::path::PathBuf;
 
@@ -13,6 +15,7 @@ pub struct AppState {
     pub mode: RunMode,
     pub data_dir: PathBuf,
     pub log_dir: PathBuf,
+    pub scans: scan_commands::ScanRegistry,
 }
 
 pub fn run() {
@@ -35,8 +38,20 @@ pub fn run() {
             mode,
             data_dir,
             log_dir,
+            scans: Default::default(),
         })
-        .invoke_handler(tauri::generate_handler![commands::get_app_info])
+        .invoke_handler(tauri::generate_handler![
+            commands::get_app_info,
+            scan_commands::get_volumes,
+            scan_commands::start_scan,
+            scan_commands::cancel_scan,
+            scan_commands::list_children,
+            scan_commands::get_node,
+            scan_commands::search_nodes,
+            scan_commands::extension_summary,
+            scan_commands::get_scan_volume,
+            scan_commands::open_in_explorer,
+        ])
         .run(tauri::generate_context!())
         .expect("Tauri アプリの実行に失敗しました");
 }

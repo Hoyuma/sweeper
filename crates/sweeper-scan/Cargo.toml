@@ -1,0 +1,28 @@
+[package]
+name = "sweeper-scan"
+description = "Sweeper のスキャナ（通常走査・MFT 直読み）。読み取り専用"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sweeper-core.workspace = true
+sweeper-index.workspace = true
+serde.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+rayon.workspace = true
+windows = { workspace = true, features = [
+  "Win32_Storage_FileSystem",
+  "Win32_System_IO",
+  "Win32_System_Ioctl",
+  "Win32_System_WindowsProgramming",
+] }
+
+[dev-dependencies]
+sweeper-fixtures.workspace = true
+tempfile.workspace = true
+
+[lints]
+workspace = true

@@ -6,18 +6,79 @@
   "mode": {
     "elevated": "管理者として実行中",
     "limited": "縮退モード（管理者ではありません）",
-    "limitedHint": "ユーザー領域だけを通常の方法で調べます。全体を高速に調べるには管理者として起動してください。"
+    "limitedHint": "通常の方法で調べるため、読めないフォルダは「読めない」と表示されます。全体を高速に調べるには管理者として起動してください。"
+  },
+  "nav": {
+    "home": "ホーム",
+    "explore": "容量の内訳",
+    "categories": "カテゴリ",
+    "cleanup": "片付けリスト",
+    "apps": "アプリ",
+    "duplicates": "重複ファイル",
+    "devcache": "開発キャッシュ",
+    "system": "システム",
+    "history": "履歴・隔離",
+    "settings": "設定"
   },
   "home": {
-    "placeholder": "スキャン機能は次のフェーズ（P1）で追加されます。",
+    "drives": "ドライブ",
     "version": "バージョン {{version}}",
     "dataDir": "データの保存先",
-    "logDir": "ログの保存先"
+    "logDir": "ログの保存先",
+    "noDrives": "スキャンできるドライブが見つかりません。"
+  },
+  "drive": {
+    "used": "{{used}} 使用 / {{total}}",
+    "free": "空き {{free}}",
+    "system": "Windows",
+    "removable": "リムーバブル",
+    "scan": "スキャン",
+    "rescan": "再スキャン",
+    "open": "内訳を見る",
+    "cancel": "中止",
+    "scanning": "スキャン中…",
+    "progress": "{{files}} 件・{{bytes}}・{{elapsed}}",
+    "done": "{{files}} 件・{{bytes}}（{{elapsed}}）",
+    "cancelled": "中止しました",
+    "failed": "スキャンに失敗しました",
+    "errors": "読めないフォルダ {{count}} 件",
+    "unaccounted": "未計上（システム・読めない領域）{{bytes}}",
+    "usage": "使用量"
+  },
+  "explore": {
+    "pickDrive": "ホームでドライブをスキャンしてください。",
+    "search": "名前で検索",
+    "searchResults": "検索結果 {{count}} 件",
+    "up": "上へ",
+    "empty": "このフォルダは空です。",
+    "more": "さらに表示（残り {{count}} 件）",
+    "openInExplorer": "エクスプローラーで開く",
+    "extensions": "拡張子別",
+    "noExt": "（拡張子なし）",
+    "treemap": "ツリーマップ",
+    "other": "その他",
+    "col": {
+      "name": "名前",
+      "alloc": "ディスク上のサイズ",
+      "percent": "割合",
+      "size": "サイズ",
+      "files": "ファイル数",
+      "modified": "更新日"
+    },
+    "badge": {
+      "link": "リンク（辿らない）",
+      "placeholder": "クラウドのみ",
+      "unreadable": "読めない",
+      "hardlink": "ハードリンク（別の場所で計上済み）",
+      "skipped": "未取得のクラウドフォルダ"
+    }
   },
   "error": {
-    "loadInfo": "アプリ情報を取得できませんでした：{{message}}"
+    "loadInfo": "アプリ情報を取得できませんでした：{{message}}",
+    "generic": "エラー：{{message}}"
   },
   "common": {
-    "loading": "読み込み中…"
+    "loading": "読み込み中…",
+    "comingSoon": "この画面は準備中です。"
   }
 }
