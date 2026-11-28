@@ -142,6 +142,7 @@ pub fn run() {
             dev_commands::run_dev_tool,
             dev_commands::find_duplicates,
             dev_commands::cancel_duplicates,
+            dev_commands::allow_dup_folder,
             system_commands::system_status,
             system_commands::analyze_system,
             system_commands::run_system_action,

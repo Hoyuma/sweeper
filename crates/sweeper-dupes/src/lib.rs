@@ -327,11 +327,9 @@ pub fn find(
             let mut files: Vec<DupFile> = list
                 .into_iter()
                 .map(|c| {
-                    let in_protection = guard.check_lexical(&c.path).is_err();
-                    let allowed =
-                        in_protection && sweeper_guard::dup_allowed(&c.path, &opts.allowed);
+                    let (protected, allowed) = protection_state(guard, &c.path, &opts.allowed);
                     DupFile {
-                        protected: in_protection && !allowed,
+                        protected,
                         allowed,
                         in_downloads: opts
                             .downloads
@@ -355,6 +353,32 @@ pub fn find(
     out.sort_by(|a, b| b.wasted.cmp(&a.wasted).then_with(|| a.hash.cmp(&b.hash)));
     counters.stage.store(4, Ordering::Relaxed);
     out
+}
+
+/// 保護の状態 `(protected, allowed)`。許可フォルダの中でも、実行計画と同じ
+/// [`Guard::check_duplicate`]（Git リポジトリ・ジャンクションの判定を含む）が通すものだけを「許可済み」とする
+/// （レビュー指摘：画面で許可済みと出たのに計画で拒否されないように）。
+fn protection_state(
+    guard: &Guard,
+    path: &NormalizedPath,
+    allowed: &[NormalizedPath],
+) -> (bool, bool) {
+    if guard.check_lexical(path).is_ok() {
+        return (false, false);
+    }
+    let ok = sweeper_guard::dup_allowed(path, allowed)
+        && guard.check_duplicate(path.as_str(), allowed).allowed();
+    (!ok, ok)
+}
+
+/// 許可フォルダが変わったあと、既に見つけたグループの保護の状態を付け直す（ハッシュは計算し直さない）。
+pub fn refresh_allowed(groups: &mut [DupGroup], guard: &Guard, allowed: &[NormalizedPath]) {
+    for f in groups.iter_mut().flat_map(|g| g.files.iter_mut()) {
+        let Ok(p) = NormalizedPath::new(&f.path) else {
+            continue;
+        };
+        (f.protected, f.allowed) = protection_state(guard, &p, allowed);
+    }
 }
 
 /// ボリュームが回転ディスク（シーク遅延あり）か。分からなければ `None`。
@@ -491,6 +515,34 @@ mod tests {
             .find(|f| f.path.contains("Docs"))
             .unwrap();
         assert!(!docs.protected && docs.allowed);
+
+        // 許可フォルダ内でも Git リポジトリの中は保護のまま（計画と同じ判定）
+        let repo = root.join("Docs").join("repo");
+        fs::create_dir_all(repo.join(".git")).unwrap();
+        fs::write(repo.join("a.bin"), &data).unwrap();
+        let mut groups = groups;
+        groups[0].files.push(DupFile {
+            path: NormalizedPath::new(repo.join("a.bin").to_str().unwrap())
+                .unwrap()
+                .as_str()
+                .to_owned(),
+            modified: None,
+            protected: false,
+            allowed: true,
+            in_downloads: false,
+        });
+        refresh_allowed(&mut groups, &guard, &opts.allowed);
+        let in_repo = groups[0].files.last().unwrap();
+        assert!(in_repo.protected && !in_repo.allowed);
+        let docs = groups[0]
+            .files
+            .iter()
+            .find(|f| f.path.contains("Docs") && !f.path.contains("repo"))
+            .unwrap();
+        assert!(!docs.protected && docs.allowed);
+        // 許可を外すと保護に戻る
+        refresh_allowed(&mut groups, &guard, &[]);
+        assert!(groups[0].files.iter().all(|f| !f.allowed));
     }
 
     #[test]

@@ -575,6 +575,17 @@ export function cancelDuplicates(): Promise<void> {
   return invoke("cancel_duplicates");
 }
 
+export interface AllowDupFolderResult {
+  settings: Settings;
+  /** 保護の状態を付け直した重複グループ */
+  groups: DupGroup[];
+}
+
+/** 重複の削除を許可するフォルダを足す（設定の読み・足し・保存は Rust 側でまとめて行う）。 */
+export function allowDupFolder(folder: string): Promise<AllowDupFolderResult> {
+  return invoke<AllowDupFolderResult>("allow_dup_folder", { folder });
+}
+
 // ---- システム（P6） ----
 
 export type HibernateState = "off" | "reduced" | "full";

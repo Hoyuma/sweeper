@@ -6,7 +6,7 @@ import type { DupEvent, DupGroup } from "../../lib/api";
 import { useCart } from "../../store/cart";
 import { useScanStore } from "../../store/scan";
 import type { Settings } from "../../lib/api";
-import { DuplicatesView, type Strategy, applyAllowedFolder, autoSelect, isUnder, parentFolder } from "./DuplicatesView";
+import { DuplicatesView, type Strategy, autoSelect, isUnder, parentFolder, selectAllowedIn } from "./DuplicatesView";
 
 const settings: Settings = {
   wizardDone: true,
@@ -96,18 +96,30 @@ describe("フォルダ単位の許可", () => {
     expect(isUnder("C:\\Users\\a\\Pictures2\\x.jpg", "C:\\Users\\a\\Pictures")).toBe(false);
   });
 
-  it("許可したフォルダ内は許可済みになって選ばれ、全部が対象でも 1 つは残る", () => {
+  it("許可済みになったものだけを選び、Git などで保護のままのものは選ばず、全部が対象でも 1 つは残る", () => {
     const pics = "C:\\Users\\a\\Pictures";
-    const mixed = { ...group([[`${pics}\\x.jpg`, 1, true, false], ["C:\\Users\\a\\Desktop\\x.jpg", 2, true, false]]), hash: "m" };
-    const inside = { ...group([[`${pics}\\y.jpg`, 5, true, false], [`${pics}\\old\\y.jpg`, 1, true, false]]), hash: "i" };
-    const r = applyAllowedFolder([mixed, inside], { m: [false, false], i: [false, false] }, pics);
-    expect(r.groups[0]?.files.map((f) => [f.protected, f.allowed])).toEqual([
-      [false, true],
+    const allow = (g: DupGroup, allowed: boolean[]): DupGroup => ({
+      ...g,
+      files: g.files.map((f, i) => (allowed[i] ? { ...f, protected: false, allowed: true } : f)),
+    });
+    const mixed = allow(
+      { ...group([[`${pics}\\x.jpg`, 1, true, false], ["C:\\Users\\a\\Desktop\\x.jpg", 2, true, false]]), hash: "m" },
       [true, false],
-    ]);
-    expect(r.sel.m).toEqual([true, false]);
+    );
+    // repo の中は Rust 側の判定で許可済みにならなかった
+    const repo = allow(
+      { ...group([[`${pics}\\z.jpg`, 1, true, false], [`${pics}\\repo\\z.jpg`, 2, true, false]]), hash: "r" },
+      [true, false],
+    );
+    const inside = allow(
+      { ...group([[`${pics}\\y.jpg`, 5, true, false], [`${pics}\\old\\y.jpg`, 1, true, false]]), hash: "i" },
+      [true, true],
+    );
+    const sel = selectAllowedIn([mixed, repo, inside], { m: [false, false], r: [false, false], i: [false, false] }, pics);
+    expect(sel.m).toEqual([true, false]);
+    expect(sel.r).toEqual([true, false]);
     // 両方とも許可フォルダ内：いちばん古い old のものを残す
-    expect(r.sel.i).toEqual([true, false]);
+    expect(sel.i).toEqual([true, false]);
   });
 
   it("画面から「このフォルダの重複を許可」すると設定に保存し、選べるようになる", async () => {
@@ -116,12 +128,23 @@ describe("フォルダ単位の許可", () => {
       ["C:\\Users\\a\\Pictures\\copy\\x.jpg", 2, true, false],
       ["C:\\Users\\a\\Desktop\\x.jpg", 3, true, false],
     ]);
-    let saved: Settings | null = null;
+    let allowedArg: string | null = null;
     mockIPC((cmd, args) => {
       if (cmd === "get_settings") return settings;
-      if (cmd === "save_settings") {
-        saved = (args as { settings: Settings }).settings;
-        return saved;
+      if (cmd === "allow_dup_folder") {
+        allowedArg = (args as { folder: string }).folder;
+        const folder = allowedArg;
+        return {
+          settings: { ...settings, dupAllowedFolders: [folder] },
+          groups: [
+            {
+              ...g,
+              files: g.files.map((f) =>
+                isUnder(f.path, folder) ? { ...f, protected: false, allowed: true } : f,
+              ),
+            },
+          ],
+        };
       }
       if (cmd === "find_duplicates") {
         const ch = (args as { onEvent: { onmessage: (e: DupEvent) => void } }).onEvent;
@@ -140,7 +163,7 @@ describe("フォルダ単位の許可", () => {
     const boxes = within(list).getAllByRole("checkbox") as HTMLInputElement[];
     expect(boxes.every((b) => b.disabled && !b.checked)).toBe(true);
     fireEvent.click(within(list).getAllByRole("button", { name: "このフォルダの重複を許可" })[1] as HTMLElement);
-    await waitFor(() => expect(saved?.dupAllowedFolders).toEqual(["C:\\Users\\a\\Pictures\\copy"]));
+    await waitFor(() => expect(allowedArg).toBe("C:\\Users\\a\\Pictures\\copy"));
     await waitFor(() => expect(boxes[1]).toBeChecked());
     expect(boxes[0]).not.toBeChecked();
     expect(boxes[2]).toBeDisabled();

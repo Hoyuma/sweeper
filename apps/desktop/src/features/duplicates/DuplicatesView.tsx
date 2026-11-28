@@ -1,14 +1,7 @@
-import { useQuery, useQueryClient } from "@tanstack/react-query";
+import { useQueryClient } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
-import {
-  type DupEvent,
-  type DupGroup,
-  cancelDuplicates,
-  findDuplicates,
-  getSettings,
-  saveSettings,
-} from "../../lib/api";
+import { type DupEvent, type DupGroup, allowDupFolder, cancelDuplicates, findDuplicates } from "../../lib/api";
 import { formatBytes, formatCount } from "../../lib/format";
 import { cartKey, useCart } from "../../store/cart";
 import { useScanStore } from "../../store/scan";
@@ -62,30 +55,28 @@ export function isUnder(path: string, folder: string): boolean {
 }
 
 /**
- * フォルダを「重複の削除を許可」したあとのグループ：そのフォルダ内の保護を許可済みにし、
- * フォルダ内のものを選ぶ（ほかの選択はそのまま）。全部が選ばれたら、いちばん古いものを残す。
+ * フォルダを「重複の削除を許可」したあとの選択：Rust 側で付け直した保護の状態（`groups`）をもとに、
+ * そのフォルダ内で許可済みになったものを選ぶ（ほかの選択はそのまま）。Git リポジトリの中などガードが
+ * 通さないものは許可済みにならないので選ばれない。全部が選ばれたら、いちばん古いものを残す。
  */
-export function applyAllowedFolder(
+export function selectAllowedIn(
   groups: DupGroup[],
   sel: Record<string, boolean[]>,
   folder: string,
-): { groups: DupGroup[]; sel: Record<string, boolean[]> } {
-  const nextSel = { ...sel };
-  const nextGroups = groups.map((g) => {
-    if (!g.files.some((f) => isUnder(f.path, folder))) return g;
-    const files = g.files.map((f) =>
-      f.protected && isUnder(f.path, folder) ? { ...f, protected: false, allowed: true } : f,
-    );
-    const cur = sel[g.hash] ?? files.map(() => false);
-    const next = files.map((f, i) => Boolean(cur[i]) || (isUnder(f.path, folder) && !f.protected));
-    if (next.every(Boolean)) {
-      const keep = autoSelect({ ...g, files }, "keepOldest").findIndex((x) => !x);
-      next[keep >= 0 ? keep : 0] = false;
+): Record<string, boolean[]> {
+  const next = { ...sel };
+  for (const g of groups) {
+    if (!g.files.some((f) => f.allowed && isUnder(f.path, folder))) continue;
+    const cur = sel[g.hash] ?? g.files.map(() => false);
+    // 保護に戻ったもの（許可の外）は選択から外す
+    const row = g.files.map((f, i) => !f.protected && (Boolean(cur[i]) || (f.allowed && isUnder(f.path, folder))));
+    if (row.every(Boolean)) {
+      const keep = autoSelect(g, "keepOldest").findIndex((x) => !x);
+      row[keep >= 0 ? keep : 0] = false;
     }
-    nextSel[g.hash] = next;
-    return { ...g, files };
-  });
-  return { groups: nextGroups, sel: nextSel };
+    next[g.hash] = row;
+  }
+  return next;
 }
 
 type Phase =
@@ -107,23 +98,24 @@ export function DuplicatesView() {
   const setView = useScanStore((s) => s.setView);
   const chosen = scanId ?? ready[0]?.scanId ?? null;
   const qc = useQueryClient();
-  const settings = useQuery({ queryKey: ["settings"], queryFn: getSettings });
+  // 許可の保存中はほかの許可を受け付けない（設定の保存自体も Rust 側で直列化している）
+  const [allowing, setAllowing] = useState(false);
 
   // 保護フォルダ内の重複を、フォルダ単位で消せるようにする（設定に保存。ADR-0010）
   const allowFolder = async (folder: string) => {
-    const s = settings.data ?? (await getSettings());
-    if (!window.confirm(t("dupes.allowConfirm", { folder }))) return;
+    if (allowing || !window.confirm(t("dupes.allowConfirm", { folder }))) return;
+    setAllowing(true);
     try {
-      const saved = await saveSettings({ ...s, dupAllowedFolders: [...s.dupAllowedFolders, folder] });
-      qc.setQueryData(["settings"], saved);
+      const r = await allowDupFolder(folder);
+      qc.setQueryData(["settings"], r.settings);
+      // 保存中に始まった検索の結果などを上書きしないよう、最新の状態に対して当てる
+      setPhase((p) => (p.kind === "done" ? { kind: "done", groups: r.groups } : p));
+      setSel((prev) => selectAllowedIn(r.groups, prev, folder));
     } catch (err: unknown) {
       window.alert(String(err));
-      return;
+    } finally {
+      setAllowing(false);
     }
-    if (phase.kind !== "done") return;
-    const next = applyAllowedFolder(phase.groups, sel, folder);
-    setPhase({ kind: "done", groups: next.groups });
-    setSel(next.sel);
   };
 
   const start = () => {
@@ -267,7 +259,12 @@ export function DuplicatesView() {
                         </span>
                         {f.protected && <span className="text-xs">🔒 {t("dupes.protected")}</span>}
                         {folder && (
-                          <button type="button" className="btn text-xs" onClick={() => void allowFolder(folder)}>
+                          <button
+                            type="button"
+                            className="btn text-xs"
+                            disabled={allowing}
+                            onClick={() => void allowFolder(folder)}
+                          >
                             {t("dupes.allowFolder")}
                           </button>
                         )}
