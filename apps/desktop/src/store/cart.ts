@@ -12,7 +12,9 @@ export interface CartItem {
 }
 
 export function cartKey(e: CartEntry): string {
-  return e.kind === "rule" ? `rule:${e.ruleId}:${e.path}` : `manual:${e.scanId}:${e.nodeId}`;
+  if (e.kind === "rule") return `rule:${e.ruleId}:${e.path}`;
+  if (e.kind === "leftover") return `leftover:${e.path}`;
+  return `manual:${e.scanId}:${e.nodeId}`;
 }
 
 function without(items: Record<string, CartItem>, key: string): Record<string, CartItem> {

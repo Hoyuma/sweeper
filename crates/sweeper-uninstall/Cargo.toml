@@ -1,0 +1,30 @@
+[package]
+name = "sweeper-uninstall"
+description = "Sweeper のアンインストーラ（アプリ一覧・サイレント実行・残骸検出・壊れた項目）"
+version.workspace = true
+edition.workspace = true
+license.workspace = true
+publish.workspace = true
+
+[dependencies]
+sweeper-core.workspace = true
+sweeper-guard.workspace = true
+sweeper-scan.workspace = true
+serde.workspace = true
+serde_json.workspace = true
+thiserror.workspace = true
+tracing.workspace = true
+winreg = "0.56"
+windows = { workspace = true, features = [
+  "ApplicationModel",
+  "Foundation",
+  "Foundation_Collections",
+  "Management_Deployment",
+  "Win32_UI_Shell",
+] }
+
+[dev-dependencies]
+tempfile.workspace = true
+
+[lints]
+workspace = true

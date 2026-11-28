@@ -3813,6 +3813,7 @@ dependencies = [
  "sweeper-journal",
  "sweeper-rules",
  "sweeper-scan",
+ "sweeper-uninstall",
  "tauri",
  "tauri-build",
  "tauri-plugin-single-instance",
@@ -3901,6 +3902,22 @@ dependencies = [
  "thiserror 2.0.21",
  "tracing",
  "windows",
+]
+
+[[package]]
+name = "sweeper-uninstall"
+version = "0.1.0"
+dependencies = [
+ "serde",
+ "serde_json",
+ "sweeper-core",
+ "sweeper-guard",
+ "sweeper-scan",
+ "tempfile",
+ "thiserror 2.0.21",
+ "tracing",
+ "windows",
+ "winreg",
 ]
 
 [[package]]

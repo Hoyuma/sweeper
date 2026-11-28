@@ -8,6 +8,7 @@ mod index_store;
 mod logging;
 mod scan_commands;
 mod settings;
+mod uninstall_commands;
 
 use std::path::PathBuf;
 use std::sync::RwLock;
@@ -24,6 +25,7 @@ pub struct AppState {
     pub settings: RwLock<settings::Settings>,
     pub guards: category_commands::GuardState,
     pub cleanup: cleanup_commands::CleanupState,
+    pub uninstall: uninstall_commands::UninstallState,
 }
 
 pub fn run() {
@@ -64,6 +66,7 @@ pub fn run() {
             settings: RwLock::new(user_settings),
             guards,
             cleanup,
+            uninstall: Default::default(),
         })
         .setup(move |app| {
             // 中断した操作の復帰と期限切れの隔離の削除は、画面を待たせないよう裏で行う
@@ -99,6 +102,12 @@ pub fn run() {
             cleanup_commands::list_quarantine,
             cleanup_commands::restore_quarantined,
             cleanup_commands::purge_quarantined,
+            uninstall_commands::list_apps,
+            uninstall_commands::measure_apps,
+            uninstall_commands::uninstall_apps,
+            uninstall_commands::detect_leftovers,
+            uninstall_commands::remove_broken_entry,
+            uninstall_commands::export_app_list,
         ])
         .run(tauri::generate_context!())
         .expect("Tauri アプリの実行に失敗しました");

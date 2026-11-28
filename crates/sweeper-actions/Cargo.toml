@@ -18,6 +18,7 @@ tracing.workspace = true
 windows = { workspace = true, features = [
   "Win32_Storage_FileSystem",
   "Win32_System_Diagnostics_ToolHelp",
+  "Win32_System_Restore",
 ] }
 
 [dev-dependencies]

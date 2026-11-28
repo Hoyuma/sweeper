@@ -9,6 +9,7 @@ members = [
   "crates/sweeper-journal",
   "crates/sweeper-rules",
   "crates/sweeper-scan",
+  "crates/sweeper-uninstall",
   "tests/fixtures",
 ]
 
@@ -26,6 +27,7 @@ sweeper-index = { path = "crates/sweeper-index" }
 sweeper-guard = { path = "crates/sweeper-guard" }
 sweeper-rules = { path = "crates/sweeper-rules" }
 sweeper-actions = { path = "crates/sweeper-actions" }
+sweeper-uninstall = { path = "crates/sweeper-uninstall" }
 sweeper-scan = { path = "crates/sweeper-scan" }
 sweeper-fixtures = { path = "tests/fixtures" }
 

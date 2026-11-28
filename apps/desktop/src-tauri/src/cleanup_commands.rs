@@ -160,6 +160,8 @@ pub enum CartEntry {
     Rule { rule_id: String, path: String },
     /// 容量の内訳から手で選んだもの（必ず隔離）
     Manual { scan_id: u32, node_id: u32 },
+    /// アンインストール残骸（検出結果にあるパスだけ。必ず隔離）
+    Leftover { path: String },
 }
 
 #[derive(Debug, Clone, Serialize)]
@@ -268,6 +270,16 @@ pub fn build_plan(
                     rule.reboot_ok,
                     rule.id.clone(),
                 )
+            }
+            CartEntry::Leftover { path } => {
+                if !state.uninstall.is_known_leftover(&path) {
+                    rejected.push(Rejected {
+                        path,
+                        reason: "残骸の検出結果にない項目です（再検出してください）".into(),
+                    });
+                    continue;
+                }
+                (path, Action::Quarantine, vec![], false, "leftover".into())
             }
             CartEntry::Manual { scan_id, node_id } => {
                 let scan = state.scans.get(scan_id)?;

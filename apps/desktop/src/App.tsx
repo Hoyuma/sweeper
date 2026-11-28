@@ -1,6 +1,7 @@
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
 import { useState } from "react";
 import { useTranslation } from "react-i18next";
+import { AppsView } from "./features/apps/AppsView";
 import { CategoryCards } from "./features/categories/CategoryCards";
 import { CategoryView } from "./features/categories/CategoryView";
 import { CleanupView } from "./features/cleanup/CleanupView";
@@ -40,7 +41,7 @@ const NAV: { view: View; icon: string }[] = [
   { view: "settings", icon: "🔧" },
 ];
 
-const IMPLEMENTED: View[] = ["home", "explore", "categories", "cleanup", "history", "settings"];
+const IMPLEMENTED: View[] = ["home", "explore", "categories", "cleanup", "apps", "history", "settings"];
 
 function Shell() {
   const { t } = useTranslation();
@@ -101,6 +102,7 @@ function Shell() {
           {view === "explore" && <ExploreView />}
           {view === "categories" && <CategoryView />}
           {view === "cleanup" && <CleanupView />}
+          {view === "apps" && <AppsView />}
           {view === "history" && <HistoryView />}
           {view === "settings" && settings.data && <SettingsView settings={settings.data} />}
           {!IMPLEMENTED.includes(view) && (

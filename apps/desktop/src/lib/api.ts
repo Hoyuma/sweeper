@@ -288,7 +288,8 @@ export function denyText(d: DenyReason, t: TFunction): string {
 
 export type CartEntry =
   | { kind: "rule"; ruleId: string; path: string }
-  | { kind: "manual"; scanId: number; nodeId: number };
+  | { kind: "manual"; scanId: number; nodeId: number }
+  | { kind: "leftover"; path: string };
 
 export type PlanAction = "delete" | "deleteContents" | "quarantine";
 
@@ -406,4 +407,81 @@ export function restoreQuarantined(entryId: number): Promise<void> {
 
 export function purgeQuarantined(entryId: number | null): Promise<number> {
   return invoke<number>("purge_quarantined", { entryId });
+}
+
+// ---- アンインストーラ（P4） ----
+
+export type InstallerKind = "msi" | "inno" | "nsis" | "store" | "other";
+
+export interface AppRow {
+  id: string;
+  name: string;
+  publisher: string;
+  version: string;
+  installLocation: string | null;
+  estimatedSize: number | null;
+  installDate: string | null;
+  kind: InstallerKind;
+  silent: boolean;
+  source: "hklm64" | "hklm32" | "hkcu" | "store";
+  noRemove: boolean;
+  broken: boolean;
+  lastUsed: number | null;
+}
+
+export type Confidence = "high" | "medium" | "low";
+
+export interface LeftoverRow {
+  path: string;
+  confidence: Confidence;
+  app: string | null;
+  reason: string;
+  alloc: number;
+  denied: string | null;
+}
+
+export type UninstallResult =
+  | { kind: "success" }
+  | { kind: "rebootRequired" }
+  | { kind: "alreadyRemoved" }
+  | { kind: "cancelled" }
+  | { kind: "failed"; code: number }
+  | { kind: "timeout" }
+  | { kind: "couldNotStart"; message: string };
+
+export type PointResult =
+  | { kind: "created"; sequence: number }
+  | { kind: "protectionOff" }
+  | { kind: "failed"; code: number };
+
+export type UninstallEvent =
+  | { kind: "restorePoint"; result: PointResult }
+  | { kind: "started"; id: string; name: string; silent: boolean }
+  | { kind: "finished"; id: string; result: UninstallResult }
+  | { kind: "done"; leftovers: LeftoverRow[] };
+
+export function listApps(): Promise<AppRow[]> {
+  return invoke<AppRow[]>("list_apps");
+}
+
+export function measureApps(ids: string[]): Promise<Record<string, number>> {
+  return invoke<Record<string, number>>("measure_apps", { ids });
+}
+
+export function uninstallApps(ids: string[], onEvent: (e: UninstallEvent) => void): Promise<void> {
+  const ch = new Channel<UninstallEvent>();
+  ch.onmessage = onEvent;
+  return invoke("uninstall_apps", { ids, onEvent: ch });
+}
+
+export function detectLeftovers(): Promise<LeftoverRow[]> {
+  return invoke<LeftoverRow[]>("detect_leftovers");
+}
+
+export function removeBrokenEntry(id: string): Promise<string> {
+  return invoke<string>("remove_broken_entry", { id });
+}
+
+export function exportAppList(format: "json" | "csv"): Promise<string> {
+  return invoke<string>("export_app_list", { format });
 }
