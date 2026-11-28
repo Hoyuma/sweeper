@@ -132,7 +132,7 @@ pub fn parse_record(rec: &[u8], number: u64) -> Option<RecordPart> {
                 if aflags & (ATTR_FLAG_COMPRESSED | ATTR_FLAG_SPARSE) != 0 && len >= 0x48 {
                     u64_at(a, 0x40)?
                 } else {
-                    alloc
+                    unflagged_sparse_alloc(a, lowest_vcn, alloc).unwrap_or(alloc)
                 };
             match ty {
                 ATTR_DATA if lowest_vcn == 0 => {
@@ -195,6 +195,38 @@ pub fn parse_record(rec: &[u8], number: u64) -> Option<RecordPart> {
         part.names = dos_only;
     }
     Some(part)
+}
+
+/// スパースフラグが無いのに穴（LCN なしのラン）を含む属性の、実際の割当量を求める。
+///
+/// 代表例は `$BadClus:$Bad`。論理サイズ・割当サイズはボリューム全体と同じだが、
+/// 中身はほぼ全部が穴で、不良クラスタだけが実際に割り当てられている。
+/// 0x28 の割当サイズをそのまま使うとボリューム容量ぶんを二重計上してしまう。
+///
+/// レコードにはクラスタサイズが無いので、1 つの範囲で属性全体を表している
+/// （lowest_vcn = 0 かつ highest_vcn + 1 = ランの合計クラスタ数）ときだけ
+/// 割当サイズ ÷ 合計クラスタ数 でクラスタサイズを求める。それ以外は `None`。
+fn unflagged_sparse_alloc(a: &[u8], lowest_vcn: u64, alloc: u64) -> Option<u64> {
+    if lowest_vcn != 0 {
+        return None;
+    }
+    let highest_vcn = u64_at(a, 0x18)?;
+    let runs_off = u16_at(a, 0x20)? as usize;
+    let runs = parse_runs(a.get(runs_off..)?)?;
+    let total: u64 = runs.iter().map(|r| r.1).sum();
+    let holes: u64 = runs.iter().filter(|r| r.0.is_none()).map(|r| r.1).sum();
+    if holes == 0
+        || total == 0
+        || highest_vcn.checked_add(1)? != total
+        || !alloc.is_multiple_of(total)
+    {
+        return None;
+    }
+    let cluster = alloc / total;
+    if !cluster.is_power_of_two() || cluster < 512 {
+        return None;
+    }
+    Some((total - holes) * cluster)
 }
 
 /// データランを（LCN, クラスタ数）の列にする。スパース（LCN なし）は `None`。
@@ -331,6 +363,12 @@ pub(crate) mod build {
             body[0x0A..0x0C].copy_from_slice(&(name_off as u16).to_le_bytes());
             body[0x0C..0x0E].copy_from_slice(&flags.to_le_bytes());
             body[0x10..0x18].copy_from_slice(&lowest_vcn.to_le_bytes());
+            // highest_vcn はランの合計から求める（実ディスクと同じ形にする）
+            let clusters: u64 = super::parse_runs(runs)
+                .map(|v| v.iter().map(|r| r.1).sum())
+                .unwrap_or(0);
+            let highest = (lowest_vcn + clusters).saturating_sub(1);
+            body[0x18..0x20].copy_from_slice(&highest.to_le_bytes());
             body[0x20..0x22].copy_from_slice(&(runs_off as u16).to_le_bytes());
             body[0x28..0x30].copy_from_slice(&alloc.to_le_bytes());
             body[0x30..0x38].copy_from_slice(&size.to_le_bytes());
@@ -433,6 +471,46 @@ mod tests {
         let p = parse_record(&raw, 41).unwrap();
         assert_eq!(p.data, Some((60000, 16384)));
         assert_eq!(p.ads, (14 + 8000, 8192));
+    }
+
+    #[test]
+    fn badclus_unflagged_sparse_counts_only_real_clusters() {
+        // $BadClus:$Bad 相当：4KiB クラスタ × 0x10000 クラスタ（256MiB）。
+        // 穴 0x8000、不良 1 クラスタ（LCN 0x100）、穴 0x7FFF。スパースフラグなし。
+        let clusters = 0x10000u64;
+        let vol = clusters * 4096;
+        let runs = [
+            0x03, 0x00, 0x80, 0x00, // 穴 0x8000
+            0x21, 0x01, 0x00, 0x01, // 1 クラスタ @ LCN 0x100
+            0x02, 0xFF, 0x7F, // 穴 0x7FFF
+        ];
+        let mut raw = RecBuilder::new(1024, FLAG_IN_USE, 0)
+            .file_name(5, "$BadClus", 3)
+            .resident(ATTR_DATA, "", b"")
+            .non_resident(ATTR_DATA, "$Bad", 0, vol, vol, 0, None, &runs)
+            .finish();
+        assert!(apply_fixups(&mut raw));
+        let p = parse_record(&raw, 8).unwrap();
+        assert_eq!(p.ads, (vol, 4096));
+    }
+
+    #[test]
+    fn unflagged_without_holes_or_partial_extent_keeps_alloc() {
+        // 穴なし → 割当サイズのまま
+        let mut raw = RecBuilder::new(1024, FLAG_IN_USE, 0)
+            .file_name(5, "a.bin", 1)
+            .non_resident(ATTR_DATA, "", 0, 8192, 8000, 0, None, &[0x11, 0x02, 0x40])
+            .finish();
+        assert!(apply_fixups(&mut raw));
+        assert_eq!(parse_record(&raw, 42).unwrap().data, Some((8000, 8192)));
+
+        // 割当サイズ ÷ クラスタ数 がクラスタサイズとして不自然 → 推定しない
+        let mut raw = RecBuilder::new(1024, FLAG_IN_USE, 0)
+            .file_name(5, "b.bin", 1)
+            .non_resident(ATTR_DATA, "", 0, 12288, 12288, 0, None, &[0x01, 0x05])
+            .finish();
+        assert!(apply_fixups(&mut raw));
+        assert_eq!(parse_record(&raw, 43).unwrap().data, Some((12288, 12288)));
     }
 
     #[test]

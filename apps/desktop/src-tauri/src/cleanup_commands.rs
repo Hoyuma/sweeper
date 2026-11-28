@@ -154,7 +154,13 @@ fn purge_where(
 
 /// 画面からの「片付けリストに入れたもの」1 件。
 #[derive(Debug, Clone, Deserialize)]
-#[serde(rename_all = "camelCase", tag = "kind")]
+// rename_all はバリアント名（kind の値）だけに効く。中のフィールド（ruleId 等）は
+// rename_all_fields が無いと snake_case のままになり、画面から送った値を読めない。
+#[serde(
+    rename_all = "camelCase",
+    rename_all_fields = "camelCase",
+    tag = "kind"
+)]
 pub enum CartEntry {
     /// カテゴリ検出の項目（ルール ID とパス）
     Rule { rule_id: String, path: String },
@@ -727,6 +733,28 @@ mod tests {
     use super::*;
     use std::path::PathBuf;
     use sweeper_guard::{Guard, ProtectionSet};
+
+    #[test]
+    fn cart_entries_accept_camel_case_fields_from_ui() {
+        // 画面（api.ts の CartEntry）が送る形そのまま
+        let json = r#"[
+            {"kind":"rule","ruleId":"temp.user","path":"C:\\t\\a"},
+            {"kind":"manual","scanId":3,"nodeId":42},
+            {"kind":"leftover","path":"C:\\l"},
+            {"kind":"dev","path":"C:\\d"},
+            {"kind":"duplicate","hash":"ab","path":"C:\\x"}
+        ]"#;
+        let v: Vec<CartEntry> = serde_json::from_str(json).unwrap();
+        assert!(matches!(&v[0], CartEntry::Rule { rule_id, .. } if rule_id == "temp.user"));
+        assert!(matches!(
+            v[1],
+            CartEntry::Manual {
+                scan_id: 3,
+                node_id: 42
+            }
+        ));
+        assert_eq!(v.len(), 5);
+    }
 
     #[test]
     fn purge_where_respects_predicate_and_journals() {

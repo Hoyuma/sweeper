@@ -6,7 +6,7 @@ import type { DevProjectRow, ToolRow } from "../../lib/api";
 import { useCart } from "../../store/cart";
 import { DevCacheView } from "./DevCacheView";
 
-const tool = (id: string, installed: boolean): ToolRow => ({
+const tool = (id: string, installed: boolean, ready = installed): ToolRow => ({
   id,
   name: `${id} のキャッシュ`,
   exe: id,
@@ -14,6 +14,7 @@ const tool = (id: string, installed: boolean): ToolRow => ({
   risk: "safe",
   explain: "ダウンロード済みパッケージの保存",
   installed,
+  ready,
   cacheBytes: 2 * 1024 ** 3,
 });
 
@@ -34,7 +35,7 @@ beforeEach(() => useCart.setState({ items: {} }));
 it("ツールは確認してから実行し、プロジェクトは初期選択を片付けリストへ", async () => {
   const ran: string[] = [];
   mockIPC((cmd, args) => {
-    if (cmd === "list_dev_tools") return [tool("npm", true), tool("yarn", false)];
+    if (cmd === "list_dev_tools") return [tool("npm", true), tool("yarn", false), tool("docker-images", true, false)];
     if (cmd === "find_dev_projects") return [project("old", true), project("new", false), project("ml", false, "review")];
     if (cmd === "run_dev_tool") {
       ran.push((args as { id: string }).id);
@@ -49,6 +50,11 @@ it("ツールは確認してから実行し、プロジェクトは初期選択�
   );
   const npm = await screen.findByTestId("tool-npm");
   expect(within(screen.getByTestId("tool-yarn")).getByRole("button")).toBeDisabled();
+  // Docker のエンジンが止まっている：実行できず、理由と確かめ直すボタンを出す
+  const docker = screen.getByTestId("tool-docker-images");
+  expect(within(docker).getByRole("button", { name: "起動していません" })).toBeDisabled();
+  expect(within(docker).getByTestId("tool-not-ready")).toHaveTextContent("Docker Desktop を起動");
+  expect(within(docker).getByRole("button", { name: "確かめ直す" })).toBeEnabled();
   fireEvent.click(within(npm).getByRole("button", { name: "実行する" }));
   await waitFor(() => expect(within(npm).getByTestId("tool-output")).toHaveTextContent("cleaned"));
   expect(ran).toEqual(["npm"]);

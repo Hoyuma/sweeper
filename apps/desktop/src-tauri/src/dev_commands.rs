@@ -84,16 +84,29 @@ pub struct ToolRow {
     #[serde(flatten)]
     pub tool: Tool,
     pub installed: bool,
+    /// 実行の前提（Docker ならエンジンが動いていること）を満たすか。未インストールなら false
+    pub ready: bool,
     /// キャッシュの場所の実測（測れないものは None）
     pub cache_bytes: Option<u64>,
 }
 
+/// 前提確認の時間切れ。Docker のエンジンが止まっていればすぐ失敗するので短くてよい
+const PROBE_TIMEOUT: Duration = Duration::from_secs(15);
+
 #[tauri::command(async)]
 pub fn list_dev_tools() -> Vec<ToolRow> {
+    // 同じ確認（docker version）を何度も走らせない
+    let mut probed: std::collections::HashMap<(&str, &[&str]), bool> = Default::default();
     catalog()
         .into_iter()
         .map(|tool| {
-            let installed = find_on_path(tool.exe).is_some();
+            let exe = find_on_path(tool.exe);
+            let installed = exe.is_some();
+            let ready = exe.as_deref().is_some_and(|exe| {
+                *probed
+                    .entry((tool.exe, tool.probe))
+                    .or_insert_with(|| tools::probe_ok(exe, tool.probe, PROBE_TIMEOUT))
+            });
             let cache_bytes = (!tool.cache_paths.is_empty()).then(|| {
                 tool.cache_paths
                     .iter()
@@ -106,6 +119,7 @@ pub fn list_dev_tools() -> Vec<ToolRow> {
             ToolRow {
                 tool,
                 installed,
+                ready,
                 cache_bytes,
             }
         })
@@ -135,6 +149,13 @@ pub fn run_dev_tool(state: State<'_, AppState>, id: String) -> Result<ToolOutput
         .ok_or_else(|| CommandError::InvalidInput(format!("不明なツール: {id}")))?;
     let exe = find_on_path(tool.exe)
         .ok_or_else(|| CommandError::InvalidInput(format!("{} が見つかりません", tool.exe)))?;
+    // 前提を満たさないなら掃除コマンドを動かさない（一覧を開いた後にエンジンが止まった場合など）
+    if !tools::probe_ok(&exe, tool.probe, PROBE_TIMEOUT) {
+        return Err(CommandError::InvalidInput(format!(
+            "{} の実行の前提を満たしていません（Docker なら Docker Desktop を起動してください）",
+            tool.name
+        )));
+    }
     let journal = state.cleanup.journal.lock().expect("ロック");
     let op = journal
         .begin_operation(OperationKind::Cleanup)

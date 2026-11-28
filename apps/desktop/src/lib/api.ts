@@ -513,6 +513,8 @@ export interface ToolRow {
   risk: Risk;
   explain: string;
   installed: boolean;
+  /** 実行の前提を満たすか（Docker ならエンジンが動いている）。未インストールなら false */
+  ready: boolean;
   cacheBytes: number | null;
 }
 
