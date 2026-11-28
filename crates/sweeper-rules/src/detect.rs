@@ -97,6 +97,7 @@ pub fn detect_rule(rule: &Rule, guard: &Guard, var_sets: &[Vars]) -> Vec<Item> {
     let mut seen = std::collections::HashSet::new();
     for vars in var_sets {
         for pat in &rule.paths {
+            let named_ext = explicit_extension(pat);
             let Some(p) = vars.substitute(pat) else {
                 continue;
             };
@@ -121,7 +122,13 @@ pub fn detect_rule(rule: &Rule, guard: &Guard, var_sets: &[Vars]) -> Vec<Item> {
                             if !m.is_dir && m.files > 0 {
                                 alloc = g.identity().alloc;
                             }
-                            (None, g.needs_individual_check())
+                            // ルールが拡張子まで名指ししている（thumbcache_*.db など）なら、
+                            // その拡張子はルールの作者が確かめたものなので個別確認にしない（ADR-0010）
+                            let named = named_ext.is_some_and(|e| {
+                                path.extension()
+                                    .is_some_and(|x| x.to_string_lossy().eq_ignore_ascii_case(e))
+                            });
+                            (None, g.needs_individual_check() && !named)
                         }
                         Verdict::Deny(r) => (Some(r), false),
                     }
@@ -148,6 +155,14 @@ pub fn detect_rule(rule: &Rule, guard: &Guard, var_sets: &[Vars]) -> Vec<Item> {
         }
     }
     out
+}
+
+/// パターンの最後の要素が名指ししている拡張子（`thumbcache_*.db` → `db`）。
+/// 拡張子にワイルドカードが入っているもの（`*.*`・`*.d?`）や拡張子の無いものは `None`。
+fn explicit_extension(pattern: &str) -> Option<&str> {
+    let last = pattern.rsplit(['\\', '/']).next()?;
+    let (stem, ext) = last.rsplit_once('.')?;
+    (!stem.is_empty() && !ext.is_empty() && !ext.contains(['*', '?'])).then_some(ext)
 }
 
 /// 通常の測り方ができない公式手段。`None` なら通常どおり測る。
@@ -357,6 +372,70 @@ explain = "テスト用のキャッシュ。次回起動時に作り直される
         assert_eq!(sum.len(), 1);
         assert_eq!(sum[0].items, 2);
         assert!(sum[0].reclaimable >= 10_000 && sum[0].reclaimable < 15_000 + 8192);
+    }
+
+    #[test]
+    fn explicit_extension_only_for_literal_extensions() {
+        assert_eq!(
+            explicit_extension(r"%LOCALAPPDATA%\Explorer\thumbcache_*.db"),
+            Some("db")
+        );
+        assert_eq!(explicit_extension("a/b/x.log"), Some("log"));
+        assert_eq!(explicit_extension(r"C:\x\*.*"), None);
+        assert_eq!(explicit_extension(r"C:\x\*.d?"), None);
+        assert_eq!(explicit_extension(r"C:\x\Cache"), None);
+        assert_eq!(explicit_extension(r"C:\x\.db"), None);
+    }
+
+    #[test]
+    fn rule_named_important_extension_is_selected_by_default() {
+        // サムネイルのキャッシュ（thumbcache_*.db）は「大事な拡張子」の db だが、ルールが名指ししているので既定で選ぶ。
+        // 同じフォルダの名指ししていない .db（ワイルドカードで拾ったもの）は 1 件ずつ確認のまま
+        let d = tempfile::tempdir().unwrap();
+        let root = fs::canonicalize(d.path()).unwrap();
+        let root = std::path::PathBuf::from(root.to_str().unwrap().trim_start_matches(r"\\?\"));
+        fs::write(root.join("thumbcache_96.db"), vec![0u8; 4096]).unwrap();
+        fs::write(root.join("notes.db"), vec![0u8; 4096]).unwrap();
+        let toml = format!(
+            r#"
+[[rule]]
+id = "t.thumb"
+category = "thumbnails"
+name = "テスト"
+risk = "safe"
+paths = ['{0}\thumbcache_*.db']
+method = "delete-dir"
+regenerable = true
+explain = "テスト用。作り直される"
+
+[[rule]]
+id = "t.any"
+category = "thumbnails"
+name = "テスト2"
+risk = "safe"
+paths = ['{0}\*']
+method = "delete-dir"
+regenerable = true
+explain = "テスト用。作り直される"
+"#,
+            root.display()
+        );
+        let rules = parse_pack("t", &toml).unwrap();
+        let guard = Guard::new(ProtectionSet::default());
+        let thumb = detect_rule(&rules[0], &guard, &[Vars::current()]);
+        assert_eq!(thumb.len(), 1);
+        assert!(!thumb[0].needs_individual_check && thumb[0].selected_by_default);
+        let any = detect_rule(&rules[1], &guard, &[Vars::current()]);
+        let notes = any.iter().find(|i| i.path.ends_with("notes.db")).unwrap();
+        assert!(notes.needs_individual_check && !notes.selected_by_default);
+        let t2 = any
+            .iter()
+            .find(|i| i.path.ends_with("thumbcache_96.db"))
+            .unwrap();
+        assert!(
+            t2.needs_individual_check,
+            "名指ししていないルールでは個別確認"
+        );
     }
 
     #[test]
