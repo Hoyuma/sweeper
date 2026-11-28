@@ -18,7 +18,7 @@ use std::path::PathBuf;
 use std::sync::RwLock;
 
 use sweeper_core::env::{RunMode, data_dir};
-use tauri::Manager;
+use tauri::{Emitter, Manager};
 
 /// 起動時に決まり、以後変わらない情報。
 pub struct AppState {
@@ -85,6 +85,26 @@ pub fn run() {
             });
             Ok(())
         })
+        // 片付けの途中でウィンドウを閉じたら、すぐには閉じず、今の項目を終えて止まってから終了する。
+        // （強制終了・停電はジャーナルで次の起動時に確定する。executor::recover）
+        .on_window_event(|window, event| {
+            if let tauri::WindowEvent::CloseRequested { api, .. } = event {
+                let app = window.app_handle().clone();
+                let st = app.state::<AppState>();
+                if st.cleanup.is_running() {
+                    api.prevent_close();
+                    st.cleanup.request_cancel();
+                    let _ = app.emit("cleanup-closing", ());
+                    std::thread::spawn(move || {
+                        let st = app.state::<AppState>();
+                        while st.cleanup.is_running() {
+                            std::thread::sleep(std::time::Duration::from_millis(200));
+                        }
+                        app.exit(0);
+                    });
+                }
+            }
+        })
         .invoke_handler(tauri::generate_handler![
             commands::get_app_info,
             scan_commands::get_volumes,
@@ -105,6 +125,7 @@ pub fn run() {
             cleanup_commands::build_plan,
             cleanup_commands::execute_plan,
             cleanup_commands::cancel_cleanup,
+            cleanup_commands::cleanup_running,
             cleanup_commands::list_operations,
             cleanup_commands::operation_entries,
             cleanup_commands::list_quarantine,

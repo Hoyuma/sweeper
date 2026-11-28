@@ -45,4 +45,6 @@
 - tauri::generate_context! は apps/desktop/dist を要求する。cargo clippy/test の前に pnpm build を一度実行する。
 - Bash ツールに渡したヒアドキュメントや python -c の中では `\\` が `\` に潰れ、`\a` `\f` が制御文字になることがある。
   Windows パスなどバックスラッシュを含む編集は Edit/Write ツールで行う（スクリプトが必要なら Write で .py を書いてから実行）。
+- 検査を `pnpm lint | tail` のようにパイプで繋ぐと、失敗しても終了コードが tail のものになり `&&` の後ろ（commit・push）が走る。
+  検査は出力を捨てて終了コードで判定する（`pnpm lint >/dev/null && ...`）か、`set -o pipefail` を付ける。
 - zustand v5 のセレクタで毎回新しい配列・オブジェクトを返す（`Object.values(s.items)` など）と無限再描画になる。元の値を選んでから変換する。

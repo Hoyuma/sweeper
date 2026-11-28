@@ -1,5 +1,6 @@
 import { QueryClient, QueryClientProvider, useQuery } from "@tanstack/react-query";
-import { useState } from "react";
+import { listen } from "@tauri-apps/api/event";
+import { useEffect, useState } from "react";
 import { useTranslation } from "react-i18next";
 import { AppsView } from "./features/apps/AppsView";
 import { CategoryCards } from "./features/categories/CategoryCards";
@@ -15,6 +16,7 @@ import { SettingsView } from "./features/settings/SettingsView";
 import { SetupWizard } from "./features/settings/SetupWizard";
 import { type AppInfo, getAppInfo, getSettings } from "./lib/api";
 import { useCart } from "./store/cart";
+import { useCleanupRun } from "./store/cleanupRun";
 import { type View, useScanStore } from "./store/scan";
 
 export function App() {
@@ -64,6 +66,22 @@ function Shell() {
   const view = useScanStore((s) => s.view);
   const setView = useScanStore((s) => s.setView);
   const cartCount = useCart((s) => Object.keys(s.items).length);
+  const closing = useCleanupRun((s) => s.closing);
+  // 片付けの途中でウィンドウを閉じると、Rust 側が今の項目を終えるまで待ってから終了する。その間の表示
+  useEffect(() => {
+    let off: (() => void) | undefined;
+    let cancelled = false;
+    listen("cleanup-closing", () => useCleanupRun.getState().setClosing())
+      .then((f) => {
+        if (cancelled) f();
+        else off = f;
+      })
+      .catch(() => {});
+    return () => {
+      cancelled = true;
+      off?.();
+    };
+  }, []);
 
   return (
     <div className="flex h-full">
@@ -106,6 +124,11 @@ function Shell() {
           <h2 className="font-semibold">{t(`nav.${view}`)}</h2>
           {info.data && <ModeBadge mode={info.data.mode} />}
         </header>
+        {closing && (
+          <p role="alert" className="border-b border-[var(--border)] bg-[var(--surface)] px-6 py-2 text-sm">
+            {t("cleanup.closing")}
+          </p>
+        )}
         <main className="min-h-0 flex-1 overflow-auto p-6">
           {info.error && (
             <p role="alert" className="mb-3 text-[var(--color-risk-system)]">

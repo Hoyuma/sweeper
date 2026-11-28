@@ -196,6 +196,8 @@
     "revalidateNote": "実行の直前に 1 件ずつ保護と内容をもう一度確かめ、スキャン後に変わったものは飛ばします。",
     "execute": "実行する",
     "running": "実行中… {{done}} / {{total}}",
+    "runningElsewhere": "片付けを実行中です。終わるまで新しく実行できません。",
+    "closing": "片付けを止めています。今の項目が終わったらアプリを閉じます。",
     "finished": "完了しました",
     "freed": "空いた容量 {{bytes}}",
     "quarantinedBytes": "隔離 {{bytes}}（期限後に空きます）",

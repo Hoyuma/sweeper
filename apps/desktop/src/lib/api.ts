@@ -388,6 +388,11 @@ export function executePlan(planId: number, onEvent: (e: RunEvent) => void): Pro
   return invoke("execute_plan", { planId, onEvent: ch });
 }
 
+/** 片付けを実行中か（画面の状態を失ったときの確かめ用）。 */
+export function cleanupRunning(): Promise<boolean> {
+  return invoke<boolean>("cleanup_running");
+}
+
 export function cancelCleanup(): Promise<void> {
   return invoke("cancel_cleanup");
 }
