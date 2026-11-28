@@ -306,7 +306,16 @@ pub fn recover(
             .as_deref()
             .and_then(|j| serde_json::from_str::<crate::RestoreInfo>(j).ok())
             .is_some_and(|i| store.is_stored(&i));
+        let not_a_path = matches!(
+            e.method,
+            Method::Setting | Method::Command | Method::Handler | Method::Uninstall
+        );
         let (result, reason) = match (e.method, exists, stored) {
+            // システム操作・コマンド・アンインストールの途中で止まった：結果は分からない
+            _ if not_a_path => (
+                EntryResult::Failed,
+                "中断（結果不明。状態を確認してください）",
+            ),
             // 隔離先に移っている＝隔離は完了していた
             (Method::Quarantine, false, true) => (EntryResult::Done, "中断後に確認：隔離済み"),
             // 元の場所に残っている＝処理前に止まった

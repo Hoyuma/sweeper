@@ -68,21 +68,20 @@ pub fn run(program: &std::path::Path, args: &[&str], timeout: Duration) -> CmdOu
     };
     let mut so = child.stdout.take();
     let mut se = child.stderr.take();
-    let (tx, rx) = std::sync::mpsc::channel();
-    std::thread::spawn(move || {
-        let mut a = Vec::new();
-        let mut b = Vec::new();
-        if let Some(o) = so.as_mut() {
-            let _ = o.read_to_end(&mut a);
-        }
-        if let Some(e) = se.as_mut() {
-            let _ = e.read_to_end(&mut b);
-        }
-        let _ = tx.send((
-            String::from_utf8_lossy(&a).into_owned(),
-            String::from_utf8_lossy(&b).into_owned(),
-        ));
-    });
+    // 標準出力と標準エラーを別々のスレッドで同時に読む（片方の詰まりで子プロセスが止まらないように）
+    let reader = |pipe: Option<Box<dyn Read + Send>>| {
+        let (tx, rx) = std::sync::mpsc::channel();
+        std::thread::spawn(move || {
+            let mut buf = Vec::new();
+            if let Some(mut p) = pipe {
+                let _ = p.read_to_end(&mut buf);
+            }
+            let _ = tx.send(String::from_utf8_lossy(&buf).into_owned());
+        });
+        rx
+    };
+    let rx_out = reader(so.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
+    let rx_err = reader(se.take().map(|p| Box::new(p) as Box<dyn Read + Send>));
     let start = std::time::Instant::now();
     let (code, timed_out) = loop {
         match child.try_wait() {
@@ -95,7 +94,12 @@ pub fn run(program: &std::path::Path, args: &[&str], timeout: Duration) -> CmdOu
             Err(_) => break (None, false),
         }
     };
-    let (stdout, stderr) = rx.recv_timeout(Duration::from_secs(5)).unwrap_or_default();
+    let stdout = rx_out
+        .recv_timeout(Duration::from_secs(5))
+        .unwrap_or_default();
+    let stderr = rx_err
+        .recv_timeout(Duration::from_secs(2))
+        .unwrap_or_default();
     CmdOutput {
         code,
         stdout,

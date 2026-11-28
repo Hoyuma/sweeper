@@ -514,3 +514,29 @@ fn quarantined_directory_records_subtree_allocation() {
     let info = store.quarantine(&guarded(&g, &dir), "op", 1).unwrap();
     assert!(info.alloc >= 300_000, "{}", info.alloc);
 }
+
+#[test]
+fn interrupted_system_operations_are_marked_unknown() {
+    // レビュー指摘：実行前に記録したシステム操作が中断したら「完了」ではなく「結果不明」にする
+    let d = tempfile::tempdir().unwrap();
+    let store = QuarantineStore::new(Location::Fixed(real(d.path()).join("q")), false);
+    let j = Journal::open_in_memory().unwrap();
+    let op = j
+        .begin_operation(sweeper_journal::OperationKind::System)
+        .unwrap();
+    let e = j
+        .add_entry(
+            &op,
+            &sweeper_journal::NewEntry {
+                target: "powercfg hibernate Off",
+                target_kind: sweeper_journal::TargetKind::Setting,
+                method: Method::Setting,
+                size_bytes: None,
+                alloc_bytes: None,
+                file_id: None,
+            },
+        )
+        .unwrap();
+    recover(&j, &store).unwrap();
+    assert_eq!(j.entry(e).unwrap().unwrap().result, EntryResult::Failed);
+}

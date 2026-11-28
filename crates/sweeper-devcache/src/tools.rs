@@ -173,16 +173,22 @@ pub fn run(program: &Path, args: &[&str], timeout: Duration) -> ToolOutput {
     // 出力が詰まらないよう別スレッドで読む
     let mut so = child.stdout.take();
     let mut se = child.stderr.take();
+    // 片方のパイプが詰まって子プロセスが止まらないよう、標準出力と標準エラーを別々のスレッドで同時に読む
     let (tx, rx) = std::sync::mpsc::channel();
+    let tx2 = tx.clone();
     std::thread::spawn(move || {
         let mut s = String::new();
         if let Some(o) = so.as_mut() {
             let _ = o.read_to_string(&mut s);
         }
+        let _ = tx.send((0, s));
+    });
+    std::thread::spawn(move || {
+        let mut s = String::new();
         if let Some(e) = se.as_mut() {
             let _ = e.read_to_string(&mut s);
         }
-        let _ = tx.send(s);
+        let _ = tx2.send((1, s));
     });
     let start = std::time::Instant::now();
     let (code, timed_out) = loop {
@@ -197,9 +203,24 @@ pub fn run(program: &Path, args: &[&str], timeout: Duration) -> ToolOutput {
         }
     };
     // 子プロセスがさらに起動したプロセスが出力を掴んだままのことがあるので、待ちすぎない
-    let mut output = rx
-        .recv_timeout(Duration::from_secs(3))
-        .unwrap_or_else(|_| "（出力の読み取りを打ち切りました）".into());
+    let deadline = std::time::Instant::now() + Duration::from_secs(3);
+    let mut parts = [String::new(), String::new()];
+    let mut got = 0;
+    while got < 2 {
+        let left = deadline.saturating_duration_since(std::time::Instant::now());
+        match rx.recv_timeout(left) {
+            Ok((i, text)) => {
+                parts[i] = text;
+                got += 1;
+            }
+            Err(_) => {
+                parts[1].push_str("（出力の読み取りを打ち切りました）");
+                break;
+            }
+        }
+    }
+    let [out, err] = parts;
+    let mut output = format!("{out}{err}");
     if output.len() > 8192 {
         let mut cut = output.len() - 8192;
         while !output.is_char_boundary(cut) {
@@ -243,6 +264,16 @@ mod tests {
         assert!(out.success, "{out:?}");
         assert!(out.output.contains("sweeper"));
         assert!(find_on_path("definitely-not-a-real-tool-xyz").is_none());
+    }
+
+    #[test]
+    fn large_stderr_does_not_block() {
+        // レビュー指摘：標準エラーに大量に書くコマンドでも詰まらない（64KB を超える出力）
+        let cmd = find_on_path("cmd").unwrap();
+        let script = "for /L %i in (1,1,3000) do @echo error-line-%i-xxxxxxxxxxxxxxxxxxxxxxxx 1>&2";
+        let out = run(&cmd, &["/C", script], Duration::from_secs(60));
+        assert!(!out.timed_out, "詰まって時間切れになった");
+        assert!(out.output.contains("error-line-3000"));
     }
 
     #[test]

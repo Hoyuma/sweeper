@@ -197,6 +197,13 @@ fn full_hash(path: &NormalizedPath, counters: &Counters) -> std::io::Result<Stri
     Ok(h.finalize().to_hex().to_string())
 }
 
+/// 今のサイズと更新日時（FILETIME）。中身は開かない。
+fn live_meta(path: &NormalizedPath) -> Option<(u64, i64)> {
+    use std::os::windows::fs::MetadataExt;
+    let m = std::fs::metadata(path.to_verbatim()).ok()?;
+    Some((m.len(), m.last_write_time() as i64))
+}
+
 fn read_up_to(f: &mut std::fs::File, buf: &mut [u8]) -> std::io::Result<usize> {
     let mut total = 0;
     while total < buf.len() {
@@ -267,11 +274,17 @@ pub fn find(
     let hashed: Vec<(String, Candidate)> = pool.install(|| {
         all.into_par_iter()
             .filter_map(|c| {
+                // キャッシュはインデックスの値ではなく、今のファイルのサイズと更新日時で引く（レビュー指摘）。
+                // サイズがグループと違う（スキャン後に変わった）ものは候補から外す
+                let (size, modified) = live_meta(&c.path)?;
+                if size != c.size {
+                    return None;
+                }
                 let key = cache::Key {
                     volume: volume_serial,
                     frn: c.frn,
-                    size: c.size,
-                    modified: c.modified,
+                    size,
+                    modified,
                 };
                 let cached = (c.frn != 0)
                     .then(|| cache.and_then(|k| k.get(&key)))
@@ -280,6 +293,10 @@ pub fn find(
                     Some(h) => h,
                     None => {
                         let h = full_hash(&c.path, counters).ok()?;
+                        // 計算中に変わったものは結果を信用しない（保存もしない）
+                        if live_meta(&c.path)? != (size, modified) {
+                            return None;
+                        }
                         if c.frn != 0
                             && let Some(k) = cache
                         {
@@ -448,6 +465,44 @@ mod tests {
         assert_eq!(g.hash, blake3::hash(&data).to_hex().to_string());
         assert_eq!(g.files.iter().filter(|f| f.protected).count(), 1);
         assert_eq!(g.files.iter().filter(|f| f.in_downloads).count(), 2);
+    }
+
+    #[test]
+    fn stale_cache_entries_are_not_used_after_edits() {
+        // レビュー指摘：同じ長さのまま真ん中だけ変えたファイルに、古いハッシュを使わない
+        let d = tempfile::tempdir().unwrap();
+        let root = real(d.path());
+        let data: Vec<u8> = (0..300_000u32).map(|i| (i % 251) as u8).collect();
+        fs::write(root.join("a.bin"), &data).unwrap();
+        fs::write(root.join("b.bin"), &data).unwrap();
+        let guard = Guard::new(ProtectionSet::default());
+        let opts = Options {
+            min_size: 1000,
+            threads: 1,
+            downloads: None,
+        };
+        let cache = HashCache::open_in_memory().unwrap();
+        // frn を入れたインデックス（キャッシュが効くように）
+        let mut ix = scan(&root);
+        for (i, id) in ix
+            .children(sweeper_index::ROOT)
+            .collect::<Vec<_>>()
+            .into_iter()
+            .enumerate()
+        {
+            ix.set_frn(id, 100 + i as u64);
+        }
+        assert_eq!(
+            find(&ix, &guard, Some(&cache), 1, &opts, &Counters::default()).len(),
+            1
+        );
+        // 同じ長さで真ん中だけ変える（更新日時は変わる）
+        let mut other = data.clone();
+        other[150_000] ^= 0xFF;
+        std::thread::sleep(std::time::Duration::from_millis(20));
+        fs::write(root.join("b.bin"), &other).unwrap();
+        // インデックスは古いまま（スキャンし直していない）でも、重複とは言わない
+        assert!(find(&ix, &guard, Some(&cache), 1, &opts, &Counters::default()).is_empty());
     }
 
     #[test]

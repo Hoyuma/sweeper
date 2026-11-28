@@ -154,117 +154,109 @@ pub fn run_system_action(
         ));
     }
 
+    // 実行する前にジャーナルへ記録する（レビュー指摘）。設定の変更は今の値を「元に戻す」情報として先に残す。
+    // ディスクが一杯などで記録できなければ、何も変えずに止める
+    let (target, method) = describe(&action);
+    let pre_undo = match &action {
+        SystemAction::SetHibernate { .. } => Some(Undo::Hibernate {
+            previous: power::hibernate_state(),
+        }),
+        SystemAction::SetReservedStorage { .. } => Some(Undo::ReservedStorage {
+            previous_enabled: dism::reserved_storage_enabled()
+                .map_err(CommandError::InvalidInput)?,
+        }),
+        _ => None,
+    };
+    let (op, entry) = {
+        let journal = state.cleanup.journal.lock().expect("ロック");
+        let op = journal
+            .begin_operation(OperationKind::System)
+            .map_err(internal)?;
+        let entry = journal
+            .add_entry(
+                &op,
+                &NewEntry {
+                    target: &target,
+                    target_kind: if method == Method::Setting {
+                        TargetKind::Setting
+                    } else {
+                        TargetKind::Command
+                    },
+                    method,
+                    size_bytes: None,
+                    alloc_bytes: None,
+                    file_id: None,
+                },
+            )
+            .map_err(internal)?;
+        if let Some(u) = &pre_undo {
+            let info = serde_json::to_string(u).map_err(internal)?;
+            journal
+                .set_entry_result(entry, EntryResult::Pending, None, Some(&info))
+                .map_err(internal)?;
+        }
+        (op, entry)
+    };
+
     // ごみ箱以外は実行前に復元ポイント（PLAN.md「安全設計 5」）
     let point = (!matches!(action, SystemAction::EmptyRecycleBin))
         .then(|| restore_point::begin("Sweeper: システムの整理", PointKind::SystemChange));
 
-    let (target, method, outcome): (String, Method, Outcome) = match &action {
-        SystemAction::CleanupHandlers { names } => (
-            format!("cleanmgr: {}", names.join(", ")),
-            Method::Handler,
-            cleanmgr::run_handlers(names).and_then(|o| {
-                if o.ok() {
-                    Ok(("ディスククリーンアップを実行しました".into(), None))
-                } else {
-                    Err(o.error_text())
-                }
-            }),
-        ),
+    let outcome: Outcome = match &action {
+        SystemAction::CleanupHandlers { names } => cleanmgr::run_handlers(names).and_then(|o| {
+            if o.ok() {
+                Ok(("ディスククリーンアップを実行しました".into(), None))
+            } else {
+                Err(o.error_text())
+            }
+        }),
         SystemAction::ComponentCleanup => {
-            ("DISM /StartComponentCleanup".into(), Method::Command, {
-                let o = dism::start_component_cleanup();
-                if o.ok() {
-                    Ok(("コンポーネントストアを整理しました".into(), None))
-                } else {
-                    Err(o.error_text())
-                }
-            })
+            let o = dism::start_component_cleanup();
+            if o.ok() {
+                Ok(("コンポーネントストアを整理しました".into(), None))
+            } else {
+                Err(o.error_text())
+            }
         }
-        SystemAction::EmptyRecycleBin => (
-            "ごみ箱".into(),
-            Method::Handler,
-            recycle::empty_all().map(|()| ("ごみ箱を空にしました".into(), None)),
-        ),
-        SystemAction::SetHibernate { state: s } => (
-            format!("powercfg hibernate {s:?}"),
-            Method::Setting,
-            power::set_hibernate(*s).map(|prev| {
-                (
-                    "休止状態の設定を変えました".into(),
-                    Some(Undo::Hibernate { previous: prev }),
-                )
-            }),
-        ),
-        SystemAction::SetReservedStorage { enabled } => (
-            format!("予約済み記憶域 {}", if *enabled { "有効" } else { "無効" }),
-            Method::Setting,
-            dism::set_reserved_storage(*enabled).map(|prev| {
-                (
-                    "予約済み記憶域の設定を変えました".into(),
-                    Some(Undo::ReservedStorage {
-                        previous_enabled: prev,
-                    }),
-                )
-            }),
-        ),
-        SystemAction::DeleteOldShadows => (
-            "古い復元ポイント".into(),
-            Method::Command,
-            shadow::list().and_then(|list| {
-                let old = shadow::all_but_newest(list);
-                let n = old.len();
-                for s in &old {
-                    shadow::delete(&s.id)?;
-                }
-                Ok((
-                    format!("古い復元ポイントを {n} 個削除しました（最新は残しました）"),
-                    None,
-                ))
-            }),
-        ),
+        SystemAction::EmptyRecycleBin => {
+            recycle::empty_all().map(|()| ("ごみ箱を空にしました".into(), None))
+        }
+        SystemAction::SetHibernate { state: s } => power::set_hibernate(*s)
+            .map(|_| ("休止状態の設定を変えました".into(), pre_undo.clone())),
+        SystemAction::SetReservedStorage { enabled } => dism::set_reserved_storage(*enabled)
+            .map(|_| ("予約済み記憶域の設定を変えました".into(), pre_undo.clone())),
+        SystemAction::DeleteOldShadows => shadow::list().and_then(|list| {
+            let old = shadow::all_but_newest(list);
+            let n = old.len();
+            for s in &old {
+                shadow::delete(&s.id)?;
+            }
+            Ok((
+                format!("古い復元ポイントを {n} 個削除しました（最新は残しました）"),
+                None,
+            ))
+        }),
         SystemAction::CompactVhd { path } => {
-            (format!("VHDX 圧縮: {path}"), Method::Command, {
-                // WSL を止めてから圧縮する（Docker Desktop は上で確認済み）
-                let _ = system::cmd::run(
-                    &system::cmd::system32("wsl.exe"),
-                    &["--shutdown"],
-                    std::time::Duration::from_secs(120),
-                );
-                vhd::compact(std::path::Path::new(path))
-                    .map(|(b, a)| (format!("圧縮しました：{} → {} バイト", b, a), None))
-            })
+            // WSL を止めてから圧縮する（Docker Desktop は上で確認済み）
+            let _ = system::cmd::run(
+                &system::cmd::system32("wsl.exe"),
+                &["--shutdown"],
+                std::time::Duration::from_secs(120),
+            );
+            vhd::compact(std::path::Path::new(path))
+                .map(|(b, a)| (format!("圧縮しました：{b} → {a} バイト"), None))
         }
     };
     if let Some(PointResult::Created { sequence }) = point {
         restore_point::end(sequence);
     }
 
+    // 結果を記録する（「元に戻す」の情報は実行前に書いたものを残す）
     let journal = state.cleanup.journal.lock().expect("ロック");
-    let op = journal
-        .begin_operation(OperationKind::System)
-        .map_err(internal)?;
-    let entry = journal
-        .add_entry(
-            &op,
-            &NewEntry {
-                target: &target,
-                target_kind: if method == Method::Setting {
-                    TargetKind::Setting
-                } else {
-                    TargetKind::Command
-                },
-                method,
-                size_bytes: None,
-                alloc_bytes: None,
-                file_id: None,
-            },
-        )
-        .map_err(internal)?;
     let (success, message, undo_entry) = match outcome {
         Ok((msg, undo)) => {
-            let info = undo.as_ref().and_then(|u| serde_json::to_string(u).ok());
             journal
-                .set_entry_result(entry, EntryResult::Done, None, info.as_deref())
+                .set_entry_result(entry, EntryResult::Done, None, None)
                 .map_err(internal)?;
             (true, msg, undo.map(|_| entry))
         }
@@ -292,6 +284,26 @@ pub fn run_system_action(
         message,
         undo_entry,
     })
+}
+
+/// ジャーナルに書く対象の説明と方法。
+fn describe(action: &SystemAction) -> (String, Method) {
+    match action {
+        SystemAction::CleanupHandlers { names } => {
+            (format!("cleanmgr: {}", names.join(", ")), Method::Handler)
+        }
+        SystemAction::ComponentCleanup => ("DISM /StartComponentCleanup".into(), Method::Command),
+        SystemAction::EmptyRecycleBin => ("ごみ箱".into(), Method::Handler),
+        SystemAction::SetHibernate { state: s } => {
+            (format!("powercfg hibernate {s:?}"), Method::Setting)
+        }
+        SystemAction::SetReservedStorage { enabled } => (
+            format!("予約済み記憶域 {}", if *enabled { "有効" } else { "無効" }),
+            Method::Setting,
+        ),
+        SystemAction::DeleteOldShadows => ("古い復元ポイント".into(), Method::Command),
+        SystemAction::CompactVhd { path } => (format!("VHDX 圧縮: {path}"), Method::Command),
+    }
 }
 
 /// 設定の変更を元に戻す（履歴から）。
