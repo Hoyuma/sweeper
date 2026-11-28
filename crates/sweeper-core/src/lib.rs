@@ -1,0 +1,17 @@
+//! Sweeper の共通基盤。
+//!
+//! - [`error`]：共通エラー型
+//! - [`path`]：字句レベルのパス正規化（実体解決は sweeper-guard が担当）
+//! - [`size`]：1024 単位のサイズ表記
+//! - [`risk`]：リスク区分
+//! - [`env`]：権限判定と既知フォルダ・データ置き場
+
+pub mod env;
+pub mod error;
+pub mod path;
+pub mod risk;
+pub mod size;
+
+pub use error::{CoreError, Result};
+pub use path::NormalizedPath;
+pub use risk::Risk;

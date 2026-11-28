@@ -1,0 +1,11 @@
+/target/
+node_modules/
+dist/
+*.log
+.vite/
+coverage/
+apps/desktop/src-tauri/gen/schemas/
+# テスト用ツリーの既定出力先
+/tests/fixtures/out/
+.env
+.env.*

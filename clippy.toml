@@ -1,0 +1,13 @@
+# ファイルを消す・動かす API は sweeper-actions 以外で使用禁止（CLAUDE.md「絶対ルール」）。
+# sweeper-actions では GuardedPath を受け取る関数の中でのみ #[allow(clippy::disallowed_methods)] を付ける。
+disallowed-methods = [
+  { path = "std::fs::remove_file", reason = "削除は sweeper-actions の GuardedPath 経由のみ" },
+  { path = "std::fs::remove_dir", reason = "削除は sweeper-actions の GuardedPath 経由のみ" },
+  { path = "std::fs::remove_dir_all", reason = "削除は sweeper-actions の GuardedPath 経由のみ" },
+  { path = "std::fs::rename", reason = "移動は sweeper-actions の GuardedPath 経由のみ" },
+  { path = "windows::Win32::Storage::FileSystem::DeleteFileW", reason = "削除は sweeper-actions の GuardedPath 経由のみ", allow-invalid = true },
+  { path = "windows::Win32::Storage::FileSystem::RemoveDirectoryW", reason = "削除は sweeper-actions の GuardedPath 経由のみ", allow-invalid = true },
+  { path = "windows::Win32::Storage::FileSystem::MoveFileExW", reason = "移動は sweeper-actions の GuardedPath 経由のみ", allow-invalid = true },
+  { path = "windows::Win32::Storage::FileSystem::MoveFileW", reason = "移動は sweeper-actions の GuardedPath 経由のみ", allow-invalid = true },
+  { path = "windows::Win32::UI::Shell::SHFileOperationW", reason = "削除・移動は sweeper-actions の GuardedPath 経由のみ", allow-invalid = true },
+]
