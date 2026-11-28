@@ -8,6 +8,7 @@
 //! 正規化の規則：
 //! - `/` は `\` に、連続する区切りは 1 つに
 //! - `\\?\C:\…` は `C:\…`、`\\?\UNC\srv\share\…` は `\\srv\share\…` に
+//!   （ただし末尾がドット・空白の名前を含むときは、文字列表現に `\\?\` を残す）
 //! - `.` は除去、`..` は 1 つ上へ（ルートより上に出るものはエラー）
 //! - `\\?\` 無しのパスでは、各要素の末尾のドットと空白を除去（Win32 と同じ。`C:\Windows.` は `C:\Windows`）
 //! - ドライブ文字は大文字。比較は大小文字を区別しない
@@ -21,12 +22,18 @@ use serde::{Deserialize, Deserializer, Serialize, Serializer};
 use crate::error::{CoreError, Result};
 
 /// 正規化済みの絶対パス。比較・ハッシュは大小文字を区別しない。
+///
+/// 末尾がドット・空白の名前（`\\?\` 経由でしか作れない実在の名前）を含む場合、
+/// 文字列表現（[`as_str`](Self::as_str)・Display・serde）には `\\?\` を付ける。
+/// 付けないと Win32 が末尾を落として別のパスになり、往復で同一性が変わるため。
 #[derive(Clone)]
 pub struct NormalizedPath {
-    /// 表示用（大小文字は入力を保持、ドライブ文字のみ大文字）
+    /// 正規形（接頭辞なし。大小文字は入力を保持、ドライブ文字のみ大文字）
     text: String,
     /// ルート部分の長さ（`C:\` なら 3、`\\srv\share` なら その長さ）
     root_len: usize,
+    /// 文字列表現（必要なら `\\?\` 付き）
+    display: String,
 }
 
 impl NormalizedPath {
@@ -104,12 +111,30 @@ impl NormalizedPath {
             }
             text.push_str(p);
         }
-        Ok(Self { text, root_len })
+        Ok(Self::build(text, root_len))
     }
 
-    /// 表示用の文字列。
+    fn build(text: String, root_len: usize) -> Self {
+        let needs_verbatim = text[root_len..]
+            .split('\\')
+            .any(|c| c.ends_with(['.', ' ']));
+        let display = if !needs_verbatim {
+            text.clone()
+        } else if let Some(unc) = text.strip_prefix("\\\\") {
+            format!("\\\\?\\UNC\\{unc}")
+        } else {
+            format!("\\\\?\\{text}")
+        };
+        Self {
+            text,
+            root_len,
+            display,
+        }
+    }
+
+    /// 文字列表現。`new` に戻すと同じパスになる（往復で同一性が変わらない）。
     pub fn as_str(&self) -> &str {
-        &self.text
+        &self.display
     }
 
     /// ルート（`C:\` や `\\srv\share`）。
@@ -132,10 +157,7 @@ impl NormalizedPath {
             .text
             .rfind('\\')
             .map_or(self.root_len, |c| c.max(self.root_len));
-        Some(Self {
-            text: self.text[..cut].to_owned(),
-            root_len: self.root_len,
-        })
+        Some(Self::build(self.text[..cut].to_owned(), self.root_len))
     }
 
     /// 最後の要素（ルートなら `None`）。
@@ -143,7 +165,9 @@ impl NormalizedPath {
         self.components().last()
     }
 
-    /// 1 要素を足す。区切り・`..`・空文字は受け付けない。
+    /// ディスク上の実名を 1 つ足す（列挙で得た名前など）。名前は文字どおりに扱い、
+    /// 末尾のドット・空白も残す（そのような名前を含むパスは `\\?\` 付きで表現される）。
+    /// 区切り・`.`・`..`・空文字は受け付けない。
     pub fn join(&self, name: &str) -> Result<Self> {
         if name.is_empty() || name == "." || name == ".." || name.contains(['\\', '/']) {
             return Err(CoreError::InvalidPath {
@@ -156,10 +180,7 @@ impl NormalizedPath {
             text.push('\\');
         }
         text.push_str(name);
-        Ok(Self {
-            text,
-            root_len: self.root_len,
-        })
+        Ok(Self::build(text, self.root_len))
     }
 
     /// `self` が `ancestor` と同じか、その配下か（要素単位・大小文字無視）。
@@ -246,13 +267,13 @@ impl Hash for NormalizedPath {
 
 impl fmt::Display for NormalizedPath {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.text)
+        f.write_str(&self.display)
     }
 }
 
 impl fmt::Debug for NormalizedPath {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        write!(f, "NormalizedPath({:?})", self.text)
+        write!(f, "NormalizedPath({:?})", self.display)
     }
 }
 
@@ -265,7 +286,7 @@ impl std::str::FromStr for NormalizedPath {
 
 impl Serialize for NormalizedPath {
     fn serialize<S: Serializer>(&self, s: S) -> std::result::Result<S::Ok, S::Error> {
-        s.serialize_str(&self.text)
+        s.serialize_str(&self.display)
     }
 }
 
@@ -301,8 +322,11 @@ mod tests {
     fn trailing_dots_and_spaces_follow_win32() {
         assert_eq!(n(r"C:\Windows."), r"C:\Windows");
         assert_eq!(n(r"C:\Windows. . \System32 "), r"C:\Windows\System32");
-        // \\?\ では名前はそのまま（別ファイルを指す）
-        assert_eq!(n(r"\\?\C:\Windows."), r"C:\Windows.");
+        // \\?\ では名前はそのまま（別ファイルを指す）。表現にも \\?\ を残す
+        assert_eq!(n(r"\\?\C:\Windows."), r"\\?\C:\Windows.");
+        assert_eq!(n(r"\\?\UNC\srv\share\a "), r"\\?\UNC\srv\share\a ");
+        // 末尾ドットの無いパスは接頭辞を外す
+        assert_eq!(n(r"\\?\C:\Windows"), r"C:\Windows");
         // "..." は Win32 ではカレント扱い
         assert_eq!(n(r"C:\a\...\b"), r"C:\a\b");
     }
@@ -358,6 +382,42 @@ mod tests {
     }
 
     #[test]
+    fn verbatim_names_roundtrip_without_changing_identity() {
+        // レビュー指摘 1：\\?\ 付きで残した名前が往復で別パスにならない
+        let v = NormalizedPath::new(r"\\?\C:\Windows.").unwrap();
+        let back = NormalizedPath::new(v.as_str()).unwrap();
+        assert_eq!(back, v);
+        let json = serde_json::to_string(&v).unwrap();
+        assert_eq!(serde_json::from_str::<NormalizedPath>(&json).unwrap(), v);
+        // 通常の C:\Windows とは別物
+        let plain = NormalizedPath::new(r"C:\Windows").unwrap();
+        assert_ne!(v, plain);
+        assert!(!v.starts_with(&plain));
+        // 親は接頭辞なしに戻る
+        assert_eq!(v.parent().unwrap().as_str(), r"C:\");
+    }
+
+    #[test]
+    fn join_keeps_literal_name_and_roundtrips() {
+        // レビュー指摘 2：join は実名を文字どおり扱い、表現から new で同じ値に戻せる
+        let root = NormalizedPath::new(r"C:\").unwrap();
+        let j = root.join("Windows.").unwrap();
+        assert_eq!(j.as_str(), r"\\?\C:\Windows.");
+        assert_eq!(NormalizedPath::new(j.as_str()).unwrap(), j);
+        assert_eq!(j, NormalizedPath::new(r"\\?\C:\Windows.").unwrap());
+        // 子を足しても接頭辞は維持され、親をたどると外れる
+        let deep = j.join("x").unwrap();
+        assert_eq!(deep.as_str(), r"\\?\C:\Windows.\x");
+        assert_eq!(deep.parent().unwrap(), j);
+        assert!(deep.starts_with(&j));
+        let unc = NormalizedPath::new(r"\\srv\share")
+            .unwrap()
+            .join("a ")
+            .unwrap();
+        assert_eq!(NormalizedPath::new(unc.as_str()).unwrap(), unc);
+    }
+
+    #[test]
     fn serde_roundtrip_normalizes() {
         let p: NormalizedPath = serde_json::from_str(r#""c:/x/./y""#).unwrap();
         assert_eq!(serde_json::to_string(&p).unwrap(), r#""C:\\x\\y""#);
@@ -397,6 +457,19 @@ mod tests {
             let noisy = NormalizedPath::new(&noisy).unwrap();
             prop_assert_eq!(&noisy, &clean);
             prop_assert!(noisy.starts_with(&clean) && clean.starts_with(&noisy));
+        }
+
+        #[test]
+        fn string_form_roundtrips_for_any_literal_name(
+            segs in prop::collection::vec("[A-Za-z0-9_]{1,6}[. ]{0,2}", 1..5),
+        ) {
+            let mut p = NormalizedPath::new(r"E:\").unwrap();
+            for s in &segs {
+                p = p.join(s).unwrap();
+            }
+            let back = NormalizedPath::new(p.as_str()).unwrap();
+            prop_assert_eq!(back.components().collect::<Vec<_>>(), p.components().collect::<Vec<_>>());
+            prop_assert_eq!(back, p);
         }
 
         #[test]
