@@ -1,0 +1,72 @@
+name: CI
+
+on:
+  push:
+    branches: [main]
+  pull_request:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: 0
+
+jobs:
+  check:
+    name: lint / test / build (windows x64)
+    runs-on: windows-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v5
+
+      - name: Rust toolchain
+        run: rustup show active-toolchain
+
+      - uses: Swatinem/rust-cache@v2
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v5
+        with:
+          node-version: 24
+          cache: pnpm
+
+      - name: Install JS dependencies
+        run: pnpm install --frozen-lockfile
+
+      # tauri::generate_context! は frontendDist（apps/desktop/dist）の存在を要求するので先にビルドする
+      - name: Build frontend
+        run: pnpm build
+
+      - name: cargo fmt
+        run: cargo fmt --all --check
+
+      - name: cargo clippy
+        run: cargo clippy --workspace --all-targets -- -D warnings
+
+      - name: cargo test
+        run: cargo test --workspace
+
+      - name: ESLint
+        run: pnpm lint
+
+      - name: TypeScript
+        run: pnpm typecheck
+
+      - name: Vitest
+        run: pnpm test
+
+      # 配布物と同じ release 構成（requireAdministrator マニフェスト）でビルドできることを確認
+      - name: Tauri release build (no bundle)
+        run: pnpm tauri build --no-bundle
+
+      - name: Verify release manifest
+        shell: pwsh
+        run: |
+          $t = [Text.Encoding]::ASCII.GetString([IO.File]::ReadAllBytes("target/release/sweeper.exe"))
+          if (-not $t.Contains('level="requireAdministrator"')) { throw "release exe に requireAdministrator が埋め込まれていない" }

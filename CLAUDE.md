@@ -25,7 +25,7 @@
 - 判断を伴う変更は docs/adr/ に記録する。失敗から得た教訓は下の「教訓」に追記する。
 
 ## コマンド
-- 依存インストール: pnpm install
+- 依存インストール: pnpm install → pnpm build（初回、Rust のビルド前に必要）
 - 開発起動: pnpm tauri dev（debug は非管理者でも起動可）
 - テスト: cargo test --workspace / pnpm test
 - 検査: cargo fmt --all --check / cargo clippy --workspace --all-targets -- -D warnings / pnpm lint / pnpm typecheck
@@ -38,4 +38,6 @@
 - リポジトリは public。個人情報（氏名・メール・社内パス）をコミットしない。
 
 ## 教訓（同じ過ちを繰り返さない）
-- （まだなし。問題が起きたら原因と再発防止策をここに1行で追記）
+- Windows マニフェスト（src-tauri/manifests）は ASCII のみ。日本語コメントを入れるとリソースコンパイラで化け、exe が「サイドバイサイド構成が正しくない」(14001) で起動しない。
+- pnpm の minimumReleaseAge で弾かれた依存を除外リストに足さない。バージョン範囲を緩めて、条件を満たす版を選ばせる。
+- tauri::generate_context! は apps/desktop/dist を要求する。cargo clippy/test の前に pnpm build を一度実行する。
