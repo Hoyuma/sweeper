@@ -32,6 +32,22 @@ pub fn prepare_data_dir(data_dir: &Path, mode: RunMode) {
     }
 }
 
+/// WebView2 のデータ置き場を用意する。管理者なら、データ置き場から継承する
+/// Administrators・SYSTEM のみの ACL に、起動したユーザー本人を足す（失敗しても続ける。ADR-0011）。
+///
+/// 毎回の起動で付け直すので、別の管理者アカウントで昇格したときも、そのアカウントが使える。
+pub fn prepare_webview_dir(webview_dir: &Path, mode: RunMode) {
+    if mode != RunMode::Elevated || std::fs::create_dir_all(webview_dir).is_err() {
+        return;
+    }
+    let result = sweeper_core::env::current_user_sid().and_then(|sid| {
+        sweeper_core::acl::set_dacl_sddl(webview_dir, &sweeper_core::acl::webview_sddl(&sid), true)
+    });
+    if let Err(e) = result {
+        tracing::warn!(error = %e, "WebView2 のデータ置き場の ACL を設定できなかった");
+    }
+}
+
 pub fn now_ms() -> i64 {
     SystemTime::now()
         .duration_since(UNIX_EPOCH)

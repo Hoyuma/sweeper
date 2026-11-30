@@ -3,14 +3,17 @@
 use std::path::PathBuf;
 
 use serde::Serialize;
-use windows::Win32::Foundation::{CloseHandle, HANDLE};
-use windows::Win32::Security::{GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TokenElevation};
+use windows::Win32::Foundation::{CloseHandle, HANDLE, HLOCAL, LocalFree};
+use windows::Win32::Security::Authorization::ConvertSidToStringSidW;
+use windows::Win32::Security::{
+    GetTokenInformation, TOKEN_ELEVATION, TOKEN_QUERY, TOKEN_USER, TokenElevation, TokenUser,
+};
 use windows::Win32::System::Com::CoTaskMemFree;
 use windows::Win32::System::Threading::{GetCurrentProcess, OpenProcessToken};
 use windows::Win32::UI::Shell::{
     FOLDERID_LocalAppData, FOLDERID_ProgramData, KF_FLAG_DEFAULT, SHGetKnownFolderPath,
 };
-use windows::core::GUID;
+use windows::core::{GUID, PWSTR};
 
 use crate::error::Result;
 
@@ -55,6 +58,46 @@ pub fn is_elevated() -> Result<bool> {
         )?
     };
     Ok(elevation.TokenIsElevated != 0)
+}
+
+/// このプロセスを動かしているユーザーの SID（`S-1-5-21-…` の文字列）。
+///
+/// 別アカウントの資格情報で昇格したときは、ログオン中のユーザーではなくそのアカウントになる。
+pub fn current_user_sid() -> Result<String> {
+    let mut token = HANDLE::default();
+    // SAFETY: GetCurrentProcess は擬似ハンドルを返すだけで解放不要。token は有効な出力先。
+    unsafe { OpenProcessToken(GetCurrentProcess(), TOKEN_QUERY, &mut token)? };
+    let token = OwnedHandle(token);
+
+    // TOKEN_USER は可変長（SID が後ろに続く）。まず必要なサイズを聞く（この呼び出しは失敗するのが正常）。
+    let mut needed = 0u32;
+    // SAFETY: バッファ無し・サイズ 0 で必要サイズだけを受け取る。token は有効なハンドル。
+    let _ = unsafe { GetTokenInformation(token.0, TokenUser, None, 0, &mut needed) };
+    if needed == 0 {
+        return Err(std::io::Error::other("TokenUser のサイズを取得できない").into());
+    }
+    // TOKEN_USER の境界合わせのため u64 単位で確保する
+    let mut buf = vec![0u64; (needed as usize).div_ceil(size_of::<u64>())];
+    // SAFETY: buf は needed バイト以上あり、8 バイト境界に揃っている。token は有効なハンドル。
+    unsafe {
+        GetTokenInformation(
+            token.0,
+            TokenUser,
+            Some(buf.as_mut_ptr().cast()),
+            needed,
+            &mut needed,
+        )?
+    };
+    // SAFETY: 直前の GetTokenInformation が buf の先頭に TOKEN_USER を書き込んだ。buf はこの関数の終わりまで生きる。
+    let user = unsafe { &*buf.as_ptr().cast::<TOKEN_USER>() };
+    let mut text = PWSTR::null();
+    // SAFETY: user.User.Sid は buf 内の有効な SID。成功時 text は LocalAlloc され、読み終えたら LocalFree する。
+    unsafe { ConvertSidToStringSidW(user.User.Sid, &mut text)? };
+    // SAFETY: 成功時の text は NUL 終端の UTF-16 文字列。
+    let sid = unsafe { text.to_string() };
+    // SAFETY: ConvertSidToStringSidW が LocalAlloc したメモリを 1 度だけ解放する。
+    unsafe { LocalFree(Some(HLOCAL(text.0.cast()))) };
+    sid.map_err(|e| std::io::Error::new(std::io::ErrorKind::InvalidData, e).into())
 }
 
 /// ドロップ時に CloseHandle する薄いラッパー。
@@ -129,6 +172,12 @@ mod tests {
         let b = data_dir(RunMode::Limited).unwrap();
         assert_ne!(a, b);
         assert!(a.ends_with("Sweeper") && b.ends_with("Sweeper"));
+    }
+
+    #[test]
+    fn current_user_sid_is_a_sid_string() {
+        let sid = current_user_sid().unwrap();
+        assert!(sid.starts_with("S-1-"), "{sid}");
     }
 
     #[test]

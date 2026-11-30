@@ -23,6 +23,15 @@ use crate::error::Result;
 /// Administrators と SYSTEM だけがフルコントロール。親からの継承を切る。
 pub const ADMIN_ONLY_SDDL: &str = "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
 
+/// WebView2 のデータ置き場用：Administrators と SYSTEM に加え、起動したユーザー本人にフルコントロール。
+///
+/// WebView2 の本体（msedgewebview2.exe）は Administrators の権限だけでは読み書きできない
+/// （ADMIN_ONLY_SDDL では「データ ディレクトリを作成できませんでした」で起動しない。ADR-0011）。
+/// Users 全体には書き込ませない（管理者で動く画面のキャッシュを一般ユーザーが書き換えられないように）。
+pub fn webview_sddl(user_sid: &str) -> String {
+    format!("D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;{user_sid})")
+}
+
 /// `path` の DACL を SDDL 文字列で取得する。
 pub fn get_dacl_sddl(path: &Path) -> Result<String> {
     let wide = HSTRING::from(path.as_os_str());
@@ -116,6 +125,24 @@ mod tests {
         assert!(after.contains(";;;WD)"), "{after}");
         // 元に戻せる
         set_dacl_sddl(dir.path(), &before, false).unwrap();
+    }
+
+    #[test]
+    fn webview_sddl_grants_the_current_user() {
+        let sid = crate::env::current_user_sid().unwrap();
+        let dir = tempfile::tempdir().unwrap();
+        set_dacl_sddl(dir.path(), &webview_sddl(&sid), true).unwrap();
+        let after = get_dacl_sddl(dir.path()).unwrap();
+        assert!(after.starts_with("D:P"), "{after}");
+        // 本人の SID は、よく知られたアカウント（ローカルの Administrator = LA など）だと
+        // 略記に置き換わって読み戻されるので、文字列一致ではなく ACE の数で確かめる
+        assert_eq!(after.matches("(A;OICI;FA;;;").count(), 3, "{after}");
+        assert!(
+            after.contains(";;;SY)") && after.contains(";;;BA)"),
+            "{after}"
+        );
+        // 本人がフルコントロールなので、中にファイルを作れる（TempDir の後片付けもできる）
+        std::fs::write(dir.path().join("probe"), b"x").unwrap();
     }
 
     #[test]

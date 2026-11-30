@@ -40,6 +40,7 @@ pub fn run() {
     let log_dir = data_dir.join("logs");
     let webview_dir = webview_dir(&data_dir);
     index_store::prepare_data_dir(&data_dir, mode);
+    index_store::prepare_webview_dir(&webview_dir, mode);
     let _log_guard = logging::init(&log_dir);
     tracing::info!(?mode, data_dir = %data_dir.display(), webview_dir = %webview_dir.display(), "Sweeper を起動");
     let user_settings = settings::load(&data_dir);

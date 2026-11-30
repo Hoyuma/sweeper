@@ -28,8 +28,9 @@ WebView2 のデータ置き場（`EBWebView` 一式）を、アプリのデー�
 - 実装：`tauri.conf.json` のメインウィンドウを `create: false` にし、`setup` で
   `WebviewWindowBuilder::from_config(..).data_directory(..)` で作る。パスは `sweeper_core::env::webview_dir`。
   （設定ファイルの `dataDirectory` は `localDataDir` からの相対なので使えない）
-- ACL は ADR-0002 の `%ProgramData%\Sweeper`（Administrators と SYSTEM のみ）を継承する。
-  WebView2 のデータは自分の画面のキャッシュだけなので、絞っても困らない。
+- ACL：`WebView` は継承を切り、Administrators・SYSTEM・**起動したユーザー本人**にフルコントロール
+  （`sweeper_core::acl::webview_sddl`）。起動のたびに付け直すので、別の管理者アカウントで昇格しても使える。
+  Users 全体には書き込ませない（下の「追記」）。
 
 ## 理由・代替案
 - **案A：普段は利用者アカウントで動かし、必要な操作のときだけ昇格する（採らない）**
@@ -46,6 +47,15 @@ WebView2 のデータ置き場（`EBWebView` 一式）を、アプリのデー�
 ## 影響
 - 画面側は localStorage 等を使っていないので、置き場が変わっても失うデータは無い。
 - 旧バージョンが作った `%LOCALAPPDATA%\app.sweeper.desktop` は残る（アプリからは消さない）。不要なら手で消してよい。
-- 管理者時、WebView2 のネットワークサービス等のサンドボックス化されたプロセスがこのフォルダを使う。
-  ACL を絞っていても起動・表示できることを実機（別アカウント昇格を含む）で確認する。
-  もし表示できない場合は、`WebView` だけ継承を切って既定の ACL にする等を検討する。
+## 追記（2026-11-30、v0.1.4 の実機確認）
+v0.1.4 では `WebView` も `%ProgramData%\Sweeper` の ACL（Administrators と SYSTEM のみ）を継承させていたが、
+会社 PC で `C:\ProgramData\Sweeper\WebView\EBWebView` に対して同じ「データ ディレクトリを作成できませんでした」が出た。
+
+- `WebView` フォルダ自体は作られていた（Sweeper 本体は書けている）。
+- 環境変数 `WEBVIEW2_USER_DATA_FOLDER` で、ProgramData の既定の ACL（Users に読み取り＋作成）を継承した
+  フォルダを指定すると起動できた。→ 原因は ACL。WebView2 の本体は Administrators の権限では読み書きしていない
+  （Administrators を無効にしたトークンで動いていると考えられる）。
+
+対応として、Users 全体ではなく起動したユーザー本人の SID を足す。ProgramData の既定の ACL を継承させれば
+動くことは確かめたが、それだと一般ユーザーが、管理者で動く画面のキャッシュを書き換えられてしまう。
+本人だけに許すなら、Tauri の既定（本人の `%LOCALAPPDATA%`）より緩くならない。
