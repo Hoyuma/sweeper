@@ -7,10 +7,8 @@
 use std::io::Write;
 
 use serde::Serialize;
-use sweeper_core::env::known_folder;
 use tauri::State;
 use tauri_plugin_updater::UpdaterExt;
-use windows::Win32::UI::Shell::FOLDERID_Downloads;
 
 use crate::AppState;
 use crate::error::CommandError;
@@ -83,8 +81,7 @@ pub async fn install_update(app: tauri::AppHandle) -> Result<(), CommandError> {
 /// 診断ログ（ZIP）を「ダウンロード」に書き出し、エクスプローラーで示す。戻り値はパス。
 #[tauri::command(async)]
 pub fn export_diagnostics(state: State<'_, AppState>) -> Result<String, CommandError> {
-    let dir =
-        known_folder(&FOLDERID_Downloads).map_err(|e| CommandError::Internal(e.to_string()))?;
+    let dir = crate::user_downloads()?;
     let path = dir.join(format!(
         "sweeper-diagnostics-{}.zip",
         crate::index_store::now_ms()

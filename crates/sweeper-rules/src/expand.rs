@@ -15,13 +15,11 @@ const ATTR_REPARSE_POINT: u32 = 0x400;
 pub struct Vars(pub HashMap<String, String>);
 
 impl Vars {
-    /// 現在のプロセスの環境変数。
+    /// 対象ユーザー（ログオン中のユーザー。ADR-0012）の環境変数。
+    ///
+    /// 別の管理用アカウントで昇格していても、`%LOCALAPPDATA%` などはログオン中のユーザーのものになる。
     pub fn current() -> Self {
-        Self(
-            std::env::vars()
-                .map(|(k, v)| (k.to_uppercase(), v))
-                .collect(),
-        )
+        Self(sweeper_core::user::target().vars().clone())
     }
 
     /// 別ユーザーのプロファイル用（プロファイル依存の変数だけ差し替える）。

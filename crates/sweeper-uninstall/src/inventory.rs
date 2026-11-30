@@ -8,9 +8,7 @@ use std::path::Path;
 
 use serde::Serialize;
 use winreg::RegKey;
-use winreg::enums::{
-    HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY,
-};
+use winreg::enums::{HKEY_LOCAL_MACHINE, KEY_READ, KEY_WOW64_32KEY, KEY_WOW64_64KEY};
 
 use crate::command::{InstallerKind, classify};
 
@@ -163,9 +161,8 @@ pub fn open_root(source: Source, write: bool) -> std::io::Result<RegKey> {
             .open_subkey_with_flags(UNINSTALL_KEY, flags | KEY_WOW64_64KEY),
         Source::Hklm32 => RegKey::predef(HKEY_LOCAL_MACHINE)
             .open_subkey_with_flags(UNINSTALL_KEY, flags | KEY_WOW64_32KEY),
-        Source::Hkcu => {
-            RegKey::predef(HKEY_CURRENT_USER).open_subkey_with_flags(UNINSTALL_KEY, flags)
-        }
+        // 別アカウントで昇格していても、ログオン中のユーザーのもの（ADR-0012）
+        Source::Hkcu => sweeper_core::user::target().open_subkey(UNINSTALL_KEY, flags),
         Source::Store => Err(std::io::Error::other("Store はレジストリではない")),
     }
 }
@@ -216,14 +213,21 @@ pub fn list_win32() -> Vec<AppEntry> {
     out
 }
 
-/// Store アプリ（現在のユーザー）。
+/// Store アプリ（対象ユーザー。別アカウントで昇格していてもログオン中のユーザー。ADR-0012）。
 pub fn list_store() -> Vec<AppEntry> {
     use windows::ApplicationModel::PackageSignatureKind;
     use windows::Management::Deployment::PackageManager;
     let Ok(pm) = PackageManager::new() else {
         return Vec::new();
     };
-    let Ok(pkgs) = pm.FindPackagesByUserSecurityId(&windows::core::HSTRING::new()) else {
+    // 空文字列は「プロセスのユーザー」。別アカウントで昇格しているときはログオン中のユーザーの SID を渡す
+    let target = sweeper_core::user::target();
+    let sid = if target.is_process_user {
+        windows::core::HSTRING::new()
+    } else {
+        windows::core::HSTRING::from(target.sid.as_str())
+    };
+    let Ok(pkgs) = pm.FindPackagesByUserSecurityId(&sid) else {
         return Vec::new();
     };
     let mut out = Vec::new();

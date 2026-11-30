@@ -33,6 +33,14 @@ pub struct AppState {
     pub dev: dev_commands::DevState,
 }
 
+/// 書き出し先（対象ユーザーの「ダウンロード」）。別アカウントで昇格していても本人が見つけられる場所（ADR-0012）。
+pub fn user_downloads() -> Result<PathBuf, error::CommandError> {
+    sweeper_core::user::target()
+        .folder(sweeper_core::user::UserFolder::Downloads)
+        .map(std::path::Path::to_path_buf)
+        .ok_or_else(|| error::CommandError::Internal("ダウンロードフォルダが見つかりません".into()))
+}
+
 pub fn run() {
     // 権限判定に失敗したら安全側（縮退モード）に倒す
     let mode = RunMode::detect().unwrap_or(RunMode::Limited);
@@ -43,6 +51,13 @@ pub fn run() {
     index_store::prepare_webview_dir(&webview_dir, mode);
     let _log_guard = logging::init(&log_dir);
     tracing::info!(?mode, data_dir = %data_dir.display(), webview_dir = %webview_dir.display(), "Sweeper を起動");
+    let user = sweeper_core::user::summary();
+    tracing::info!(
+        target_user = %user.name,
+        process_user = %user.process_name,
+        other_account = user.other_account,
+        "対象ユーザー"
+    );
     let user_settings = settings::load(&data_dir);
     let cleanup = cleanup_commands::CleanupState::open(&data_dir, mode).unwrap_or_else(|e| {
         // データ置き場に書けない場合は一時フォルダに逃がす（履歴・隔離の記録は失わないようファイルに残す）

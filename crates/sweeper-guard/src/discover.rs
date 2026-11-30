@@ -5,13 +5,12 @@ use std::path::{Path, PathBuf};
 use serde::Serialize;
 use sweeper_core::NormalizedPath;
 use sweeper_core::env::known_folder;
+use sweeper_core::user::{self, UserContext, UserFolder};
 use windows::Win32::UI::Shell::{
-    FOLDERID_Desktop, FOLDERID_Documents, FOLDERID_LocalAppData, FOLDERID_Music, FOLDERID_Pictures,
-    FOLDERID_Profile, FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86, FOLDERID_RoamingAppData,
-    FOLDERID_UserProfiles, FOLDERID_Videos, FOLDERID_Windows,
+    FOLDERID_ProgramFiles, FOLDERID_ProgramFilesX86, FOLDERID_UserProfiles, FOLDERID_Windows,
 };
 use winreg::RegKey;
-use winreg::enums::{HKEY_CURRENT_USER, HKEY_LOCAL_MACHINE};
+use winreg::enums::HKEY_LOCAL_MACHINE;
 
 use crate::protect::{ProtectKind, ProtectionSet};
 
@@ -63,24 +62,28 @@ pub fn discover(settings: &GuardSettings) -> (ProtectionSet, Vec<Discovered>) {
         set.profiles_roots.push(p);
     }
 
-    for (id, label) in [
-        (&FOLDERID_Desktop, "Desktop"),
-        (&FOLDERID_Documents, "Documents"),
-        (&FOLDERID_Pictures, "Pictures"),
-        (&FOLDERID_Videos, "Videos"),
-        (&FOLDERID_Music, "Music"),
-    ] {
-        if let Some(p) = known_folder(id).ok().as_deref().and_then(norm) {
-            push(
-                &mut set,
-                &mut found,
-                p,
-                ProtectKind::KnownFolder,
-                format!("既知フォルダ:{label}"),
-            );
+    // 対象ユーザー（ログオン中）と、別アカウントで昇格していればそのアカウントの分も守る（ADR-0012）
+    let users = user::for_protection();
+    for u in &users {
+        for (f, label) in [
+            (UserFolder::Desktop, "Desktop"),
+            (UserFolder::Documents, "Documents"),
+            (UserFolder::Pictures, "Pictures"),
+            (UserFolder::Videos, "Videos"),
+            (UserFolder::Music, "Music"),
+        ] {
+            if let Some(p) = u.folder(f).and_then(norm) {
+                push(
+                    &mut set,
+                    &mut found,
+                    p,
+                    ProtectKind::KnownFolder,
+                    format!("既知フォルダ:{label}"),
+                );
+            }
         }
     }
-    for (path, source) in sync_roots() {
+    for (path, source) in sync_roots(&users) {
         if let Some(p) = norm(&path) {
             push(&mut set, &mut found, p, ProtectKind::SyncRoot, source);
         }
@@ -123,18 +126,22 @@ fn push(
 }
 
 /// 同期フォルダを探す（レジストリ・設定ファイル・既定の場所）。存在するものだけ返す。
-pub fn sync_roots() -> Vec<(PathBuf, String)> {
+pub fn sync_roots(users: &[&UserContext]) -> Vec<(PathBuf, String)> {
     let mut out: Vec<(PathBuf, String)> = Vec::new();
-    let hkcu = RegKey::predef(HKEY_CURRENT_USER);
     let hklm = RegKey::predef(HKEY_LOCAL_MACHINE);
 
     // OneDrive（個人・職場）
-    if let Ok(accounts) = hkcu.open_subkey(r"Software\Microsoft\OneDrive\Accounts") {
-        for name in accounts.enum_keys().flatten() {
-            if let Ok(k) = accounts.open_subkey(&name)
-                && let Ok(folder) = k.get_value::<String, _>("UserFolder")
-            {
-                out.push((folder.into(), format!("OneDrive ({name})")));
+    for u in users {
+        let Ok(hive) = u.hive() else {
+            continue;
+        };
+        if let Ok(accounts) = hive.open_subkey(r"Software\Microsoft\OneDrive\Accounts") {
+            for name in accounts.enum_keys().flatten() {
+                if let Ok(k) = accounts.open_subkey(&name)
+                    && let Ok(folder) = k.get_value::<String, _>("UserFolder")
+                {
+                    out.push((folder.into(), format!("OneDrive ({name})")));
+                }
             }
         }
     }
@@ -156,8 +163,13 @@ pub fn sync_roots() -> Vec<(PathBuf, String)> {
         }
     }
     // Dropbox（info.json）
-    for base in [&FOLDERID_LocalAppData, &FOLDERID_RoamingAppData] {
-        if let Ok(dir) = known_folder(base) {
+    for (u, base) in users.iter().flat_map(|u| {
+        [
+            (u, UserFolder::LocalAppData),
+            (u, UserFolder::RoamingAppData),
+        ]
+    }) {
+        if let Some(dir) = u.folder(base) {
             let info = dir.join("Dropbox").join("info.json");
             if let Ok(text) = std::fs::read_to_string(&info) {
                 out.extend(
@@ -169,7 +181,7 @@ pub fn sync_roots() -> Vec<(PathBuf, String)> {
         }
     }
     // 既定の場所（Google ドライブのミラー、iCloud）
-    if let Ok(home) = known_folder(&FOLDERID_Profile) {
+    for home in users.iter().filter_map(|u| u.folder(UserFolder::Profile)) {
         for (name, label) in [
             ("Google Drive", "Google ドライブ"),
             ("My Drive", "Google ドライブ"),
