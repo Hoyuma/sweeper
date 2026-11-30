@@ -33,7 +33,8 @@ pub fn prepare_data_dir(data_dir: &Path, mode: RunMode) {
 }
 
 /// WebView2 のデータ置き場を用意する。管理者なら、データ置き場から継承する
-/// Administrators・SYSTEM のみの ACL に、起動したユーザー本人を足す（失敗しても続ける。ADR-0011）。
+/// Administrators・SYSTEM のみの ACL に、起動したユーザー本人と Authenticated Users（変更）を足す
+/// （失敗しても続ける。ADR-0011 追記 2）。
 ///
 /// 毎回の起動で付け直すので、別の管理者アカウントで昇格したときも、そのアカウントが使える。
 pub fn prepare_webview_dir(webview_dir: &Path, mode: RunMode) {

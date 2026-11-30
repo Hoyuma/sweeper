@@ -28,7 +28,8 @@ WebView2 のデータ置き場（`EBWebView` 一式）を、アプリのデー�
 - 実装：`tauri.conf.json` のメインウィンドウを `create: false` にし、`setup` で
   `WebviewWindowBuilder::from_config(..).data_directory(..)` で作る。パスは `sweeper_core::env::webview_dir`。
   （設定ファイルの `dataDirectory` は `localDataDir` からの相対なので使えない）
-- ACL：`WebView` は継承を切り、Administrators・SYSTEM・**起動したユーザー本人**にフルコントロール
+- ACL：`WebView` は継承を切り、Administrators・SYSTEM・**起動したユーザー本人**にフルコントロール、
+  **Authenticated Users に変更**（下の「追記 2」で置き換え）
   （`sweeper_core::acl::webview_sddl`）。起動のたびに付け直すので、別の管理者アカウントで昇格しても使える。
   Users 全体には書き込ませない（下の「追記」）。
 
@@ -59,3 +60,30 @@ v0.1.4 では `WebView` も `%ProgramData%\Sweeper` の ACL（Administrators と
 対応として、Users 全体ではなく起動したユーザー本人の SID を足す。ProgramData の既定の ACL を継承させれば
 動くことは確かめたが、それだと一般ユーザーが、管理者で動く画面のキャッシュを書き換えられてしまう。
 本人だけに許すなら、Tauri の既定（本人の `%LOCALAPPDATA%`）より緩くならない。
+
+## 追記 2（2026-11-30、v0.1.5 の実機確認）：「本人だけ」をやめ、Authenticated Users に変更を許す
+v0.1.5（本人の SID を足した ACL）でも同じエラーで起動しなかった。`WebView` の ACL には本人
+（昇格用アカウント）のフルコントロールが付いていたので、付け方ではなく考え方が間違っていた。
+`WEBVIEW2_USER_DATA_FOLDER` で ACL を変えたフォルダを指定して、会社 PC で試した結果：
+
+| フォルダの ACL（継承なし） | 結果 |
+| --- | --- |
+| SYSTEM・Administrators・本人 | 起動しない |
+| 上 ＋ RESTRICTED（S-1-5-12）に変更 | 起動しない |
+| 上（RESTRICTED なし）＋ Authenticated Users（S-1-5-11）に変更 | **起動する** |
+| ProgramData の既定（Users に読み取り＋作成） | 起動する（追記 1） |
+
+別アカウントで昇格すると、WebView2 の本体は Administrators も本人の SID も効かないトークンで動いており、
+Authenticated Users のような広いグループでしか通らない。
+
+**決定**：`WebView` の ACL は「SYSTEM・Administrators・本人にフルコントロール ＋ Authenticated Users に変更（icacls の `M`）」。
+
+**受け入れたリスク**：PC にサインインできる一般ユーザーが、このフォルダ（管理者として動く画面の
+キャッシュ・Cookie など）を書き換えられる。保護を弱める変更なので、CLAUDE.md の安全ルールに従い、
+理由を示して人間（リポジトリの持ち主）の承認を得た（2026-11-30）。緩めるのは `WebView` だけで、
+ジャーナル・インデックス・ログのある `%ProgramData%\Sweeper` 本体は Administrators と SYSTEM のままにする。
+画面はアプリに埋め込んだファイルだけを表示し（外部のページは開かない）、localStorage 等も使っていない。
+狙われる中身は少ないが、ゼロではない。
+
+**他の案**：普段は利用者アカウントで動かし、必要なときだけ昇格する（ADR-0011 の案A）なら WebView2 は
+本人のプロファイルを使え、この緩和は要らない。将来この構成にするなら、この追記は取り消す。
