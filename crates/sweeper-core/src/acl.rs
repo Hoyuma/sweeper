@@ -23,14 +23,21 @@ use crate::error::Result;
 /// Administrators と SYSTEM だけがフルコントロール。親からの継承を切る。
 pub const ADMIN_ONLY_SDDL: &str = "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)";
 
-/// WebView2 のデータ置き場用：Administrators と SYSTEM に加え、起動したユーザー本人にフルコントロール。
+/// WebView2 のデータ置き場用：Administrators・SYSTEM・起動したユーザー本人にフルコントロール、
+/// Authenticated Users に変更（icacls の `M`）。
 ///
-/// WebView2 の本体（msedgewebview2.exe）は Administrators の権限だけでは読み書きできない
-/// （ADMIN_ONLY_SDDL では「データ ディレクトリを作成できませんでした」で起動しない。ADR-0011）。
-/// Users 全体には書き込ませない（管理者で動く画面のキャッシュを一般ユーザーが書き換えられないように）。
+/// 別アカウントで昇格すると、WebView2 の本体（msedgewebview2.exe）は Administrators・本人・RESTRICTED の
+/// どの権限でも読み書きできず「データ ディレクトリを作成できませんでした」で起動しない。
+/// 実機で試して通ったのは Authenticated Users を足したときだけだった（ADR-0011 追記 2）。
+/// 一般ユーザーもこのフォルダ（画面のキャッシュ）に書けるようになるが、承認のうえで受け入れている。
 pub fn webview_sddl(user_sid: &str) -> String {
-    format!("D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;{user_sid})")
+    format!(
+        "D:PAI(A;OICI;FA;;;SY)(A;OICI;FA;;;BA)(A;OICI;FA;;;{user_sid})(A;OICI;{WEBVIEW_AU_RIGHTS};;;AU)"
+    )
 }
+
+/// icacls の `M`（変更：読み取り・書き込み・実行・削除。アクセス権の変更と所有権の取得は含まない）。
+const WEBVIEW_AU_RIGHTS: &str = "0x1301bf";
 
 /// `path` の DACL を SDDL 文字列で取得する。
 pub fn get_dacl_sddl(path: &Path) -> Result<String> {
@@ -141,6 +148,8 @@ mod tests {
             after.contains(";;;SY)") && after.contains(";;;BA)"),
             "{after}"
         );
+        // Authenticated Users は変更まで（フルコントロールではない）
+        assert!(after.contains("(A;OICI;0x1301bf;;;AU)"), "{after}");
         // 本人がフルコントロールなので、中にファイルを作れる（TempDir の後片付けもできる）
         std::fs::write(dir.path().join("probe"), b"x").unwrap();
     }

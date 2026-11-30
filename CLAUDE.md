@@ -50,3 +50,4 @@
 - zustand v5 のセレクタで毎回新しい配列・オブジェクトを返す（`Object.values(s.items)` など）と無限再描画になる。元の値を選んでから変換する。
 - ユーザーごとの場所（`%LOCALAPPDATA%` など）を暗黙に使わない。会社 PC では別の管理用アカウントで昇格するため、そのプロファイルに書けず起動できなかった（WebView2 の既定の置き場。ADR-0011）。
   既知フォルダ・ユーザーの環境変数・HKCU は `sweeper_core::user::target()`（ログオン中のユーザー）から取る。`known_folder` や `std::env::var`、`HKEY_CURRENT_USER` を直接使わない（ADR-0012）。
+- 実機でしか再現しない不具合（別アカウント昇格など）は、仮説を実機で確かめてからリリースする。WebView2 の ACL は推測で 2 回外した（ADR-0011 追記 2）。`WEBVIEW2_USER_DATA_FOLDER` のように作り直さずに試せる方法を先に探す。
