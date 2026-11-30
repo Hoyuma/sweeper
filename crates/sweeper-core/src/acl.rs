@@ -134,9 +134,12 @@ mod tests {
         set_dacl_sddl(dir.path(), &webview_sddl(&sid), true).unwrap();
         let after = get_dacl_sddl(dir.path()).unwrap();
         assert!(after.starts_with("D:P"), "{after}");
+        // 本人の SID は、よく知られたアカウント（ローカルの Administrator = LA など）だと
+        // 略記に置き換わって読み戻されるので、文字列一致ではなく ACE の数で確かめる
+        assert_eq!(after.matches("(A;OICI;FA;;;").count(), 3, "{after}");
         assert!(
-            after.contains(&format!(";;;{sid})")),
-            "本人の ACE がある: {after}"
+            after.contains(";;;SY)") && after.contains(";;;BA)"),
+            "{after}"
         );
         // 本人がフルコントロールなので、中にファイルを作れる（TempDir の後片付けもできる）
         std::fs::write(dir.path().join("probe"), b"x").unwrap();
