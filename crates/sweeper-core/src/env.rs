@@ -94,6 +94,14 @@ pub fn data_dir(mode: RunMode) -> Result<PathBuf> {
     Ok(base.join("Sweeper"))
 }
 
+/// 画面（WebView2）のデータ置き場（キャッシュなど）。データ置き場の下に置く（ADR-0011）。
+///
+/// Tauri の既定は「起動したユーザーの `%LOCALAPPDATA%\<identifier>`」だが、別アカウントの資格情報で
+/// 昇格するとそのアカウントのプロファイルに書くことになり、会社 PC などでは作成が禁止されていて起動できない。
+pub fn webview_dir(data_dir: &std::path::Path) -> PathBuf {
+    data_dir.join("WebView")
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -121,5 +129,14 @@ mod tests {
         let b = data_dir(RunMode::Limited).unwrap();
         assert_ne!(a, b);
         assert!(a.ends_with("Sweeper") && b.ends_with("Sweeper"));
+    }
+
+    #[test]
+    fn webview_dir_is_inside_data_dir() {
+        for mode in [RunMode::Elevated, RunMode::Limited] {
+            let d = data_dir(mode).unwrap();
+            let w = webview_dir(&d);
+            assert!(w.starts_with(&d) && w != d, "{w:?}");
+        }
     }
 }

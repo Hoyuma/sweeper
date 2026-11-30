@@ -17,7 +17,7 @@ mod uninstall_commands;
 use std::path::PathBuf;
 use std::sync::RwLock;
 
-use sweeper_core::env::{RunMode, data_dir};
+use sweeper_core::env::{RunMode, data_dir, webview_dir};
 use tauri::{Emitter, Manager};
 
 /// 起動時に決まり、以後変わらない情報。
@@ -38,9 +38,10 @@ pub fn run() {
     let mode = RunMode::detect().unwrap_or(RunMode::Limited);
     let data_dir = data_dir(mode).unwrap_or_else(|_| std::env::temp_dir().join("Sweeper"));
     let log_dir = data_dir.join("logs");
+    let webview_dir = webview_dir(&data_dir);
     index_store::prepare_data_dir(&data_dir, mode);
     let _log_guard = logging::init(&log_dir);
-    tracing::info!(?mode, data_dir = %data_dir.display(), "Sweeper を起動");
+    tracing::info!(?mode, data_dir = %data_dir.display(), webview_dir = %webview_dir.display(), "Sweeper を起動");
     let user_settings = settings::load(&data_dir);
     let cleanup = cleanup_commands::CleanupState::open(&data_dir, mode).unwrap_or_else(|e| {
         // データ置き場に書けない場合は一時フォルダに逃がす（履歴・隔離の記録は失わないようファイルに残す）
@@ -77,6 +78,20 @@ pub fn run() {
             dev: Default::default(),
         })
         .setup(move |app| {
+            // メインウィンドウは tauri.conf.json で create: false にしてここで作る。
+            // WebView2 のデータ置き場を起動ユーザーのプロファイルではなくデータ置き場の下にするため（ADR-0011）。
+            let main = app
+                .config()
+                .app
+                .windows
+                .iter()
+                .find(|w| w.label == "main")
+                .cloned()
+                .ok_or("tauri.conf.json にメインウィンドウの設定が無い")?;
+            tauri::WebviewWindowBuilder::from_config(app.handle(), &main)?
+                .data_directory(webview_dir)
+                .build()?;
+
             // 中断した操作の復帰と期限切れの隔離の削除は、画面を待たせないよう裏で行う
             let handle = app.handle().clone();
             std::thread::spawn(move || {
