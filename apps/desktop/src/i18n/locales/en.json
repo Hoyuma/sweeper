@@ -17,7 +17,8 @@
   },
   "mode": {
     "elevated": "Running as administrator",
-    "limited": "Limited mode (not administrator)"
+    "limited": "Limited mode (not administrator)",
+    "otherAccount": "Target user: {{name}} (elevated as {{processName}}). Caches and personal folders of {{name}} are used. Dev tool cleanup commands and uninstalling apps installed only for {{name}} or from the Store are unavailable in this state."
   },
   "risk": {
     "safe": "Safe",

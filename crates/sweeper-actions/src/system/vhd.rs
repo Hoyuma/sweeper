@@ -4,9 +4,10 @@
 //! Hyper-V の PowerShell モジュールが無い Windows 11 Home でも動く。実行前に `wsl --shutdown` と
 //! Docker Desktop の終了が必要（呼び出し側で確かめる）。
 
-use std::path::{Path, PathBuf};
+use std::path::Path;
 
 use serde::Serialize;
+use sweeper_core::user::{self, UserFolder};
 use windows::Win32::Foundation::{CloseHandle, ERROR_SUCCESS, HANDLE};
 use windows::Win32::Storage::Vhd::{
     ATTACH_VIRTUAL_DISK_FLAG_NO_DRIVE_LETTER, ATTACH_VIRTUAL_DISK_FLAG_READ_ONLY,
@@ -17,8 +18,6 @@ use windows::Win32::Storage::Vhd::{
     VIRTUAL_STORAGE_TYPE_VENDOR_MICROSOFT,
 };
 use windows::core::HSTRING;
-use winreg::RegKey;
-use winreg::enums::HKEY_CURRENT_USER;
 
 /// 見つけた仮想ディスク。
 #[derive(Debug, Clone, PartialEq, Eq, Serialize)]
@@ -31,10 +30,14 @@ pub struct VirtualDisk {
 }
 
 /// WSL の各ディストリ（HKCU\...\Lxss の BasePath）と Docker Desktop の VHDX を探す（読み取りのみ）。
+///
+/// HKCU・`%LOCALAPPDATA%` は対象ユーザー（ログオン中のユーザー。ADR-0012）のものを見る。
 pub fn find() -> Vec<VirtualDisk> {
     let mut out = Vec::new();
-    if let Ok(lxss) = RegKey::predef(HKEY_CURRENT_USER)
-        .open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Lxss")
+    let target = user::target();
+    if let Ok(lxss) = target
+        .hive()
+        .and_then(|h| h.open_subkey(r"Software\Microsoft\Windows\CurrentVersion\Lxss"))
     {
         for id in lxss.enum_keys().flatten() {
             let Ok(k) = lxss.open_subkey(&id) else {
@@ -54,8 +57,8 @@ pub fn find() -> Vec<VirtualDisk> {
             );
         }
     }
-    if let Some(local) = std::env::var_os("LOCALAPPDATA") {
-        let docker = PathBuf::from(local).join("Docker").join("wsl");
+    if let Some(local) = target.folder(UserFolder::LocalAppData) {
+        let docker = local.join("Docker").join("wsl");
         for sub in ["data", "disk", "main", "distro"] {
             if let Ok(rd) = std::fs::read_dir(docker.join(sub)) {
                 for e in rd.flatten() {

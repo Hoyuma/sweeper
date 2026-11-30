@@ -5,11 +5,19 @@ import type { TFunction } from "i18next";
 
 export type RunMode = "elevated" | "limited";
 
+/** 対象ユーザー（別アカウントで昇格しているか。ADR-0012） */
+export interface UserSummary {
+  name: string;
+  processName: string;
+  otherAccount: boolean;
+}
+
 export interface AppInfo {
   version: string;
   mode: RunMode;
   dataDir: string;
   logDir: string;
+  user: UserSummary;
 }
 
 export function getAppInfo(): Promise<AppInfo> {

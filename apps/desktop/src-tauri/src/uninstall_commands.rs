@@ -10,17 +10,17 @@ use std::time::{Duration, UNIX_EPOCH};
 use serde::Serialize;
 use sweeper_actions::restore_point::{self, PointKind, PointResult};
 use sweeper_core::env::{RunMode, known_folder};
+use sweeper_core::user::UserFolder;
 use sweeper_guard::Verdict;
 use sweeper_journal::{EntryResult, Method, NewEntry, OperationKind, OperationStatus, TargetKind};
+use sweeper_uninstall::inventory::Source;
 use sweeper_uninstall::{
     AppEntry, InstallerKind, Leftover, RunResult, broken, command, export, inventory, leftovers,
     usage,
 };
 use tauri::ipc::Channel;
 use tauri::{Manager, State};
-use windows::Win32::UI::Shell::{
-    FOLDERID_Downloads, FOLDERID_LocalAppData, FOLDERID_ProgramData, FOLDERID_RoamingAppData,
-};
+use windows::Win32::UI::Shell::FOLDERID_ProgramData;
 
 use crate::AppState;
 use crate::error::CommandError;
@@ -151,6 +151,19 @@ pub fn uninstall_apps(
                 })
             })
             .collect::<Result<_, _>>()?;
+    // 別アカウントで昇格していると、本人だけのアプリ（HKCU）と Store アプリのアンインストーラは
+    // そのアカウントとして動き、ログオン中のユーザーのアプリを正しく消せない（ADR-0012）
+    if !sweeper_core::user::target().is_process_user
+        && targets
+            .iter()
+            .any(|a| matches!(a.source, Source::Hkcu | Source::Store))
+    {
+        return Err(CommandError::InvalidInput(format!(
+            "このユーザーだけにインストールされたアプリと Store アプリは、別のアカウント（{}）で昇格しているときはアンインストールできません。Windows の設定（アプリ）から {} として削除してください",
+            sweeper_core::user::process().name,
+            sweeper_core::user::target().name
+        )));
+    }
     if targets.iter().any(|a| a.no_remove) {
         return Err(CommandError::InvalidInput(
             "削除できないアプリが含まれています".into(),
@@ -262,13 +275,19 @@ pub fn detect_leftovers(state: State<'_, AppState>) -> Vec<LeftoverRow> {
 fn find_leftovers(st: &AppState, removed: &[AppEntry]) -> Vec<LeftoverRow> {
     let mut installed = inventory::list_win32();
     installed.extend(inventory::list_store());
+    // AppData は対象ユーザー（ログオン中のユーザー。ADR-0012）のもの
+    let target = sweeper_core::user::target();
     let roots: Vec<_> = [
-        &FOLDERID_RoamingAppData,
-        &FOLDERID_LocalAppData,
-        &FOLDERID_ProgramData,
+        target
+            .folder(UserFolder::RoamingAppData)
+            .map(std::path::Path::to_path_buf),
+        target
+            .folder(UserFolder::LocalAppData)
+            .map(std::path::Path::to_path_buf),
+        known_folder(&FOLDERID_ProgramData).ok(),
     ]
     .into_iter()
-    .filter_map(|id| known_folder(id).ok())
+    .flatten()
     .collect();
     let found = leftovers::detect(&installed, removed, &roots);
     let guard = st.guards.guard.read().expect("ロック").clone();
@@ -359,8 +378,7 @@ pub fn export_app_list(state: State<'_, AppState>, format: String) -> Result<Str
         "csv" => (export::to_csv(&apps), "csv"),
         _ => (export::to_json(&apps), "json"),
     };
-    let dir =
-        known_folder(&FOLDERID_Downloads).map_err(|e| CommandError::Internal(e.to_string()))?;
+    let dir = crate::user_downloads()?;
     let stamp = crate::index_store::now_ms();
     let path = dir.join(format!("sweeper-apps-{stamp}.{ext}"));
     // 新しいファイルだけを作る（既存のファイルは上書きしない）

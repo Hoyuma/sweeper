@@ -141,10 +141,9 @@ pub fn check_protection(
 #[tauri::command(async)]
 pub fn detect_categories(state: State<'_, AppState>) -> Detection {
     let s = state.settings.read().expect("ロック").clone();
-    let user_rules =
-        sweeper_core::env::known_folder(&windows::Win32::UI::Shell::FOLDERID_RoamingAppData)
-            .ok()
-            .map(|p| p.join("Sweeper").join("rules"));
+    let user_rules = sweeper_core::user::target()
+        .folder(sweeper_core::user::UserFolder::RoamingAppData)
+        .map(|p| p.join("Sweeper").join("rules"));
     let (rules, warnings) = load_rules(user_rules.as_deref());
     let guard = state.guards.guard.read().expect("ロック").clone();
     let items = detect_all(

@@ -9,7 +9,8 @@ publish.workspace = true
 [dependencies]
 thiserror.workspace = true
 serde.workspace = true
-windows.workspace = true
+windows = { workspace = true, features = ["Win32_System_RemoteDesktop"] }
+winreg = "0.56"
 
 [dev-dependencies]
 tempfile.workspace = true

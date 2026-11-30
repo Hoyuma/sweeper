@@ -13,6 +13,8 @@ pub struct AppInfo {
     pub mode: RunMode,
     pub data_dir: String,
     pub log_dir: String,
+    /// 対象ユーザー（別アカウントで昇格しているか。ADR-0012）
+    pub user: sweeper_core::user::UserSummary,
 }
 
 pub fn app_info(state: &AppState) -> AppInfo {
@@ -21,6 +23,7 @@ pub fn app_info(state: &AppState) -> AppInfo {
         mode: state.mode,
         data_dir: state.data_dir.display().to_string(),
         log_dir: state.log_dir.display().to_string(),
+        user: sweeper_core::user::summary(),
     }
 }
 
@@ -55,5 +58,8 @@ mod tests {
         assert_eq!(json["dataDir"], r"C:\Users\x\AppData\Local\Sweeper");
         assert_eq!(json["logDir"], r"C:\Users\x\AppData\Local\Sweeper\logs");
         assert_eq!(json["version"], env!("CARGO_PKG_VERSION"));
+        assert_eq!(json["user"]["otherAccount"], false);
+        assert!(json["user"]["name"].is_string());
+        assert!(json["user"]["processName"].is_string());
     }
 }

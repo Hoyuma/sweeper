@@ -13,6 +13,7 @@ const info = (mode: AppInfo["mode"]): AppInfo => ({
   mode,
   dataDir: "C:\\ProgramData\\Sweeper",
   logDir: "C:\\ProgramData\\Sweeper\\logs",
+  user: { name: "PC\\u", processName: "PC\\u", otherAccount: false },
 });
 
 const volume: VolumeInfo = {
@@ -120,6 +121,33 @@ beforeEach(() => {
 });
 
 describe("App", () => {
+  it("別アカウントで昇格しているときは対象ユーザーを表示する", async () => {
+    mockIPC((cmd) => {
+      if (base(cmd) !== undefined) return base(cmd);
+      if (cmd === "get_app_info")
+        return {
+          ...info("elevated"),
+          user: { name: "CORP\\j1", processName: "PC\\admin", otherAccount: true },
+        };
+      if (cmd === "get_volumes") return [];
+    });
+    render(<App />);
+    const note = await screen.findByTestId("other-account");
+    expect(note).toHaveTextContent("CORP\\j1");
+    expect(note).toHaveTextContent("PC\\admin として管理者に昇格中");
+  });
+
+  it("同じアカウントなら対象ユーザーの表示は出さない", async () => {
+    mockIPC((cmd) => {
+      if (base(cmd) !== undefined) return base(cmd);
+      if (cmd === "get_app_info") return info("elevated");
+      if (cmd === "get_volumes") return [];
+    });
+    render(<App />);
+    await screen.findByTestId("mode-badge");
+    expect(screen.queryByTestId("other-account")).not.toBeInTheDocument();
+  });
+
   it("管理者モードとドライブ一覧を表示する", async () => {
     mockIPC((cmd) => {
       if (base(cmd) !== undefined) return base(cmd);

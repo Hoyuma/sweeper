@@ -18,13 +18,27 @@ pub enum BrokenError {
 }
 
 /// `reg export` に渡すキーのパス。
+///
+/// HKCU 由来は、消すときと同じ対象ユーザー（ログオン中のユーザー。ADR-0012）のハイブを指す。
+/// 別アカウントで昇格しているときは `HKU\<SID>`（`reg export` の HKCU はプロセスのユーザーになるため）。
 pub fn reg_path(source: Source, key: &str) -> Option<String> {
-    if key.is_empty() || key.contains('\\') || key.contains('/') {
+    let target = sweeper_core::user::target();
+    let user_root = if target.is_process_user {
+        "HKCU".to_owned()
+    } else {
+        format!(r"HKU\{}", target.sid)
+    };
+    reg_path_in(source, key, &user_root)
+}
+
+/// [`reg_path`] の本体。`user_root` は HKCU 由来のキーの根（`HKCU` か `HKU\<SID>`）。
+pub fn reg_path_in(source: Source, key: &str, user_root: &str) -> Option<String> {
+    if key.is_empty() || key.contains('\\') || key.contains('/') || user_root.is_empty() {
         return None;
     }
     let hive = match source {
         Source::Hklm64 | Source::Hklm32 => "HKLM",
-        Source::Hkcu => "HKCU",
+        Source::Hkcu => user_root,
         Source::Store => return None,
     };
     Some(format!(r"{hive}\{UNINSTALL_KEY}\{key}"))
@@ -95,6 +109,18 @@ mod tests {
             Some(r"HKCU\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Foo")
         );
         assert!(reg_path(Source::Hkcu, r"..\..\Run").is_none());
+        // 別アカウントで昇格しているときは、消す側と同じログオン中のユーザーのハイブを書き出す
+        assert_eq!(
+            reg_path_in(Source::Hkcu, "Foo", r"HKU\S-1-5-21-1-2-3-1001").as_deref(),
+            Some(
+                r"HKU\S-1-5-21-1-2-3-1001\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Foo"
+            )
+        );
+        assert_eq!(
+            reg_path_in(Source::Hklm64, "Foo", r"HKU\S-1-5-21-1-2-3-1001").as_deref(),
+            Some(r"HKLM\SOFTWARE\Microsoft\Windows\CurrentVersion\Uninstall\Foo")
+        );
+        assert!(reg_path_in(Source::Hkcu, "Foo", "").is_none());
         assert!(reg_path(Source::Hkcu, "").is_none());
         assert!(reg_path(Source::Store, "x").is_none());
         let f = backup_file(Path::new("C:/b"), Source::Hklm32, "{AB-12}", 5);

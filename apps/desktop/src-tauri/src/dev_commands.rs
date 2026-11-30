@@ -9,13 +9,12 @@ use std::time::Duration;
 
 use serde::Serialize;
 use sweeper_core::Risk;
-use sweeper_core::env::known_folder;
+use sweeper_core::user::{self, UserFolder};
 use sweeper_devcache::{DevProject, Tool, ToolOutput, catalog, find_on_path, find_projects, tools};
 use sweeper_dupes::{Counters, DupGroup, HashCache, Options, Progress};
 use sweeper_journal::{EntryResult, Method, NewEntry, OperationKind, OperationStatus, TargetKind};
 use tauri::ipc::Channel;
 use tauri::{Manager, State};
-use windows::Win32::UI::Shell::FOLDERID_Downloads;
 
 use crate::AppState;
 use crate::error::CommandError;
@@ -126,18 +125,9 @@ pub fn list_dev_tools() -> Vec<ToolRow> {
         .collect()
 }
 
+/// `%LOCALAPPDATA%` などを対象ユーザー（ログオン中のユーザー。ADR-0012）の値で展開する。
 fn expand_env(p: &str) -> Option<String> {
-    let mut out = String::new();
-    let mut rest = p;
-    while let Some(s) = rest.find('%') {
-        out.push_str(&rest[..s]);
-        let after = &rest[s + 1..];
-        let e = after.find('%')?;
-        out.push_str(&std::env::var(&after[..e]).ok()?);
-        rest = &after[e + 1..];
-    }
-    out.push_str(rest);
-    Some(out)
+    user::expand(p, user::target().vars())
 }
 
 /// 開発ツールの公式な掃除コマンドを実行する（実行内容と出力はジャーナルに残す）。
@@ -147,6 +137,16 @@ pub fn run_dev_tool(state: State<'_, AppState>, id: String) -> Result<ToolOutput
         .into_iter()
         .find(|t| t.id == id)
         .ok_or_else(|| CommandError::InvalidInput(format!("不明なツール: {id}")))?;
+    // 別アカウントで昇格していると、コマンドはそのアカウントとして動き、ログオン中のユーザーの
+    // キャッシュではなく別人のものに作用する（ADR-0012）
+    if !user::target().is_process_user {
+        return Err(CommandError::InvalidInput(format!(
+            "{} の掃除コマンドは、別のアカウント（{}）で昇格しているときは実行できません。{} として管理者権限なしで起動したターミナルから実行してください",
+            tool.name,
+            user::process().name,
+            user::target().name
+        )));
+    }
     let exe = find_on_path(tool.exe)
         .ok_or_else(|| CommandError::InvalidInput(format!("{} が見つかりません", tool.exe)))?;
     // 前提を満たさないなら掃除コマンドを動かさない（一覧を開いた後にエンジンが止まった場合など）
@@ -250,8 +250,8 @@ pub fn find_duplicates(
             let opts = Options {
                 min_size: min_size.max(4096),
                 threads,
-                downloads: known_folder(&FOLDERID_Downloads)
-                    .ok()
+                downloads: user::target()
+                    .folder(UserFolder::Downloads)
                     .and_then(|p| sweeper_core::NormalizedPath::new(&p.to_string_lossy()).ok()),
                 allowed: st.settings.read().expect("ロック").dup_allowed(),
             };

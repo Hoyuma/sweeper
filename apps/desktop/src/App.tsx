@@ -124,6 +124,17 @@ function Shell() {
           <h2 className="font-semibold">{t(`nav.${view}`)}</h2>
           {info.data && <ModeBadge mode={info.data.mode} />}
         </header>
+        {info.data?.user.otherAccount && (
+          <p
+            data-testid="other-account"
+            className="border-b border-[var(--border)] bg-[var(--surface)] px-6 py-2 text-sm"
+          >
+            {t("mode.otherAccount", {
+              name: info.data.user.name,
+              processName: info.data.user.processName,
+            })}
+          </p>
+        )}
         {closing && (
           <p role="alert" className="border-b border-[var(--border)] bg-[var(--surface)] px-6 py-2 text-sm">
             {t("cleanup.closing")}
